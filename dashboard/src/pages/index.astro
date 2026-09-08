@@ -1,0 +1,60 @@
+---
+import StatusPanel from '../components/StatusPanel';
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>rem1706Bot status</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: system-ui, sans-serif;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #111318;
+      color: #e6e8ee;
+    }
+    .status-card {
+      border: 1px solid #2a2d36;
+      border-radius: 12px;
+      padding: 1.5rem 2rem;
+      min-width: 260px;
+      background: #181b22;
+    }
+    .status-card .dot {
+      display: inline-block;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      margin-right: 0.5rem;
+      background: #e5484d;
+    }
+    .status-card.online .dot {
+      background: #46d160;
+    }
+    .status-card dl {
+      margin: 1rem 0 0;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 0.35rem 1rem;
+    }
+    .status-card dt {
+      color: #9098a8;
+    }
+    .status-card dd {
+      margin: 0;
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <StatusPanel client:load />
+</body>
+</html>
