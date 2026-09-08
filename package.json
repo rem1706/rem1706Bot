@@ -3,14 +3,15 @@
   "private": true,
   "version": "1.0.0",
   "description": "Private Discord bot with a companion status dashboard",
-  "workspaces": [
-    "bot",
-    "dashboard"
-  ],
+  "packageManager": "pnpm@11.9.0",
+  "engines": {
+    "node": ">=22",
+    "pnpm": ">=9"
+  },
   "scripts": {
-    "dev": "concurrently -n bot,dashboard -c blue,magenta \"npm run dev -w bot\" \"npm run dev -w dashboard\"",
-    "deploy-commands": "npm run deploy-commands -w bot",
-    "build": "npm run build -w dashboard",
+    "dev": "concurrently -n bot,dashboard -c blue,magenta \"pnpm --filter rem1706Bot-bot dev\" \"pnpm --filter rem1706Bot-dashboard dev\"",
+    "deploy-commands": "pnpm --filter rem1706Bot-bot deploy-commands",
+    "build": "pnpm --filter rem1706Bot-dashboard build",
     "start": "node bot/src/index.js"
   },
   "devDependencies": {
