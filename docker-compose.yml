@@ -1,0 +1,8 @@
+services:
+  bot:
+    container_name: rem1706bot
+    image: ghcr.io/rem1706/rem1706bot:latest
+    ports:
+      - "${DASHBOARD_PORT:-4321}:${API_PORT:-3001}"
+    env_file: .env
+    restart: unless-stopped
