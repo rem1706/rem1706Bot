@@ -1,0 +1,19 @@
+{
+  "name": "rem1706Bot",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Private Discord bot with a companion status dashboard",
+  "workspaces": [
+    "bot",
+    "dashboard"
+  ],
+  "scripts": {
+    "dev": "concurrently -n bot,dashboard -c blue,magenta \"npm run dev -w bot\" \"npm run dev -w dashboard\"",
+    "deploy-commands": "npm run deploy-commands -w bot",
+    "build": "npm run build -w dashboard",
+    "start": "node bot/src/index.js"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
