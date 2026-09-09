@@ -9,7 +9,9 @@ interface AuthStatus {
 }
 
 function Centered({ children }: { children: ReactNode }) {
-  return <div className="flex min-h-screen w-full items-center justify-center p-6">{children}</div>;
+  return (
+    <div className="flex min-h-screen w-full items-center justify-center bg-paper p-6 text-ink">{children}</div>
+  );
 }
 
 function GateInner({ children }: { children: ReactNode }) {
@@ -48,7 +50,7 @@ function GateInner({ children }: { children: ReactNode }) {
   if (checking || !status) {
     return (
       <Centered>
-        <p className="text-slate-400">Loading…</p>
+        <p className="text-ink-muted">Loading…</p>
       </Centered>
     );
   }

@@ -1,1 +1,59 @@
 @import "tailwindcss";
+
+/*
+ * Palette follows the Base UI docs/demo aesthetic: flat oklch neutrals,
+ * hairline borders, no rounding, no shadows, light-first with a
+ * prefers-color-scheme dark flip -- rather than the previous hardcoded
+ * slate-950 dark theme. @theme only maps color names to plain custom
+ * properties below -- Tailwind's @theme block itself can't live inside a
+ * @media query (it gets hoisted to :root, silently dropping the condition).
+ */
+@theme {
+  --color-paper: var(--paper);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-ink-hover: var(--ink-hover);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-faint: var(--ink-faint);
+  --color-border: var(--border);
+  --color-border-subtle: var(--border-subtle);
+  --color-highlight: var(--highlight);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+}
+
+:root {
+  color-scheme: light dark;
+  --paper: oklch(100% 0 0deg);
+  --panel: oklch(100% 0 0deg);
+  --ink: oklch(14.5% 0 0deg);
+  --ink-hover: oklch(28% 0 0deg);
+  --ink-muted: oklch(45% 0 0deg);
+  --ink-faint: oklch(60% 0 0deg);
+  --border: oklch(14.5% 0 0deg);
+  --border-subtle: oklch(88% 0 0deg);
+  --highlight: oklch(55% 0.18 255deg);
+  --danger: oklch(58% 0.21 25deg);
+  --ok: oklch(62% 0.17 145deg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: oklch(14.5% 0 0deg);
+    --panel: oklch(14.5% 0 0deg);
+    --ink: oklch(100% 0 0deg);
+    --ink-hover: oklch(88% 0 0deg);
+    --ink-muted: oklch(72% 0 0deg);
+    --ink-faint: oklch(55% 0 0deg);
+    --border: oklch(100% 0 0deg);
+    --border-subtle: oklch(30% 0 0deg);
+    --highlight: oklch(75% 0.16 255deg);
+    --danger: oklch(70% 0.19 25deg);
+    --ok: oklch(75% 0.17 145deg);
+  }
+}
+
+body {
+  margin: 0;
+  background-color: var(--paper);
+}

@@ -9,8 +9,21 @@ client.commands = loadCommands();
 const MAX_COMMAND_HISTORY = 20;
 const state = { commandHistory: [] };
 
-client.once(Events.ClientReady, (readyClient) => {
+client.once(Events.ClientReady, async (readyClient) => {
   console.log(`[bot] logged in as ${readyClient.user.tag}`);
+
+  // Registers commands globally (available in every server the bot is
+  // invited to, plus DMs) so setup needs nothing beyond DISCORD_TOKEN --
+  // no per-server IDs to configure. Failure here shouldn't take down the
+  // API/dashboard, so it's caught and logged rather than left to crash
+  // the process.
+  try {
+    const commands = [...readyClient.commands.values()].map((command) => command.data.toJSON());
+    await readyClient.application.commands.set(commands);
+    console.log(`[bot] synced ${commands.length} global command(s)`);
+  } catch (err) {
+    console.error('[bot] failed to sync commands:', err);
+  }
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {

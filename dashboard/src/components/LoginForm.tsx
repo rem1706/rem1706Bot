@@ -9,7 +9,7 @@ interface Props {
 }
 
 const inputClass =
-  'rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-indigo-500';
+  'border border-border bg-paper px-3 py-2 text-ink outline-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-border';
 
 export default function LoginForm({ username, onSubmitPassword }: Props) {
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -25,14 +25,14 @@ export default function LoginForm({ username, onSubmitPassword }: Props) {
   }
 
   return (
-    <div className="w-full max-w-sm rounded-2xl border border-slate-800 bg-slate-900 p-8 shadow-xl">
-      <h1 className="mb-1 text-lg font-semibold text-slate-100">rem1706Bot</h1>
-      <p className="mb-6 text-sm text-slate-400">
-        Sign in as <span className="font-mono text-slate-300">{username}</span> to continue.
+    <div className="w-full max-w-sm border border-border bg-panel p-8">
+      <h1 className="mb-1 text-lg font-semibold text-ink">rem1706Bot</h1>
+      <p className="mb-6 text-sm text-ink-muted">
+        Sign in as <span className="font-mono text-ink">{username}</span> to continue.
       </p>
       <Form errors={errors} onFormSubmit={handleSubmit} className="flex flex-col gap-4">
         <Field.Root name="password" className="flex flex-col gap-1.5">
-          <Field.Label className="text-sm font-medium text-slate-300">Password</Field.Label>
+          <Field.Label className="text-sm font-medium text-ink-muted">Password</Field.Label>
           <Field.Control
             type="password"
             required
@@ -40,12 +40,12 @@ export default function LoginForm({ username, onSubmitPassword }: Props) {
             autoFocus
             className={inputClass}
           />
-          <Field.Error className="text-sm text-red-400" />
+          <Field.Error className="text-sm text-danger" />
         </Field.Root>
         <Button
           type="submit"
           disabled={submitting}
-          className="mt-2 rounded-lg bg-indigo-600 px-4 py-2 font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-2 border border-border bg-ink px-4 py-2 font-semibold text-paper transition hover:bg-ink-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           {submitting ? 'Signing in…' : 'Sign in'}
         </Button>

@@ -55,18 +55,27 @@ auto-loads everything in that directory.
 1. Go to https://discord.com/developers/applications and create a new
    application.
 2. Under **Bot**: click "Reset Token" to get your `DISCORD_TOKEN`, and make
-   sure **Public Bot** is turned **OFF** (this bot is private).
-3. Under **OAuth2 → General**: copy the **Client ID** — this is `CLIENT_ID`.
-4. Get your `GUILD_ID`: in Discord, enable Developer Mode (User Settings →
-   Advanced → Developer Mode), then right-click your target server and
-   "Copy Server ID".
+   sure **Public Bot** is turned **OFF** (this bot is private — only the
+   application owner can invite it, but the owner can still add it to as
+   many servers as they like).
+
+That's it — no Client ID or Guild ID to copy anywhere. The bot derives its
+own application ID from the token at startup, and slash commands are
+registered **globally** (every server it's invited to, plus DMs) rather
+than to one hardcoded guild, so the same setup works whether the bot is in
+one server or fifty.
 
 ### Invite URL
 
 Under **OAuth2 → URL Generator**, select scopes `bot` and
 `applications.commands` (no special bot permissions are needed beyond
 sending messages/replying to interactions). Open the generated URL and
-invite the bot to your server.
+invite the bot to as many of your own servers as you like — the same
+commands work in all of them with no extra setup.
+
+> Global command registration can take up to an hour to propagate to a
+> newly-added server the first time; subsequent restarts/updates re-sync
+> instantly for servers the bot was already in.
 
 ## Environment variables
 
@@ -74,9 +83,7 @@ invite the bot to your server.
 
 | Variable        | Required | Default     | Notes                                |
 |------------------|:--------:|-------------|---------------------------------------|
-| `DISCORD_TOKEN`  | yes      | —           | bot token                              |
-| `CLIENT_ID`      | for deploy-commands only | — | app's client ID                    |
-| `GUILD_ID`       | for deploy-commands only | — | target guild for command registration |
+| `DISCORD_TOKEN`  | yes      | —           | bot token — the only thing required to boot |
 | `API_PORT`       | no       | `3001`      | internal Express API port              |
 | `API_HOST`       | no       | `127.0.0.1` | bind address (localhost by default)    |
 | `ADMIN_USER`     | no       | `admin`     | Basic Auth username for the whole dashboard — see [Authentication](#authentication) |
@@ -105,9 +112,13 @@ don't have it — via [Corepack](https://pnpm.io/installation#using-corepack)
 
 ```bash
 pnpm install
-pnpm deploy-commands   # one-time / whenever commands change — registers to GUILD_ID
 pnpm dev                # runs the bot and the Astro dev server together
 ```
+
+Slash commands register themselves globally the moment the bot logs in
+(see `bot/src/index.js`) — no separate deploy step needed. If you want to
+force a re-sync without restarting the bot (e.g. right after editing a
+command), run `pnpm --filter rem1706Bot-bot deploy-commands`.
 
 `pnpm dev` needs `bot/.env` and `dashboard/.env` in place first (copy from
 the `.env.example` files in each workspace).
@@ -203,7 +214,7 @@ screen; exact field layout/wording can still vary by CasaOS version):
 | Network | `bridge` (default) |
 | Port (+ Add) | container `3001` → host `4321` |
 | Volumes (+ Add) | container `/data` → a host path of your choice (**required** — see [Authentication](#authentication), this is where the admin password persists). Add the three extra mounts from [Self-update](#self-update-dashboard) too if you want that optional feature |
-| Environment Variables (+ Add) | `DISCORD_TOKEN` = your bot token (**required**); `CLIENT_ID`, `GUILD_ID` = optional now, only needed for the one-time slash-command registration in step 3 below |
+| Environment Variables (+ Add) | `DISCORD_TOKEN` = your bot token (**required** — nothing else needed) |
 | Container Name | `rem1706bot` |
 | Restart Policy | `unless-stopped` |
 | Privileges | off (default) |
@@ -228,23 +239,14 @@ port (`3001`) always stays the same.
    page yet. Choose an admin password there (see
    [Authentication](#authentication)) before continuing.
 3. Verify: after setup/login, you should see the status card showing
-   Online, uptime, latency, and guild count.
-4. Register slash commands once `CLIENT_ID`/`GUILD_ID` are set (one-time):
-   open the app's console/exec feature from CasaOS's app management view
-   (current CasaOS versions expose a per-app "Console"/terminal action) and
-   run:
-   ```bash
-   node bot/src/deploy-commands.js
-   ```
-   If your CasaOS version doesn't expose a per-app console, use its
-   system-wide **Terminal** app or SSH instead:
-   `docker exec rem1706bot node bot/src/deploy-commands.js`.
-   You should see `[deploy-commands] registering 6 command(s)...` followed
-   by `[deploy-commands] done`.
-5. **Updating**: when a new image lands on `ghcr.io/rem1706/rem1706bot:latest`
+   Online, uptime, latency, and guild count. Slash commands register
+   themselves globally the moment the bot logs in — nothing else to do
+   (they can take up to an hour to show up the first time in a
+   newly-invited server).
+4. **Updating**: when a new image lands on `ghcr.io/rem1706/rem1706bot:latest`
    (after every push to `main`), use CasaOS's per-app **Update** action if
    it detects a newer image; otherwise remove and reinstall.
-6. **Removing**: uninstall from the app's management menu in CasaOS.
+5. **Removing**: uninstall from the app's management menu in CasaOS.
 
 > The field values above are verified against a real CasaOS "Install a
 > customized app" screen. What's *not* verified end-to-end in this
@@ -302,12 +304,10 @@ separate `.env` to copy:
 nano docker-compose.yml   # or vim/vi
 ```
 
-At minimum set `DISCORD_TOKEN` under `environment:`. Set `CLIENT_ID` and
-`GUILD_ID` too now if you're about to run Step 5 (or add them later and
-re-run `docker compose up -d` to pick them up). Leave the port mapping at
-its default (`4321`) unless something else on the host already uses that
-port — if you change it, update both the `ports:` entry and
-`x-casaos.port_map` together.
+At minimum set `DISCORD_TOKEN` under `environment:` — that's the only
+variable required. Leave the port mapping at its default (`4321`) unless
+something else on the host already uses that port — if you change it,
+update both the `ports:` entry and `x-casaos.port_map` together.
 
 #### Step 4 — pull and start
 
@@ -318,20 +318,16 @@ docker compose pull && docker compose up -d
 `docker compose pull` is the step that needs Step 1's registry auth — if it
 fails with a 401/403, re-check `docker login ghcr.io`.
 
-#### Step 5 — register slash commands (one-time)
-
-With `CLIENT_ID` and `GUILD_ID` filled in (from Step 3):
+Slash commands register themselves globally the moment the bot logs in —
+no separate registration step. If you want to force a re-sync without
+restarting the container (e.g. right after you've pushed a new image with
+an added/changed command), you can still run:
 
 ```bash
 docker exec rem1706bot node bot/src/deploy-commands.js
 ```
 
-You should see `[deploy-commands] registering 6 command(s)...` followed by
-`[deploy-commands] done`. Re-run this any time you add or change a slash
-command in `bot/src/commands/` and rebuild/redeploy the image — it isn't run
-automatically on every boot.
-
-#### Step 6 — verify
+#### Step 5 — verify
 
 ```bash
 docker compose ps                # should show rem1706bot as "running"/"healthy"
@@ -351,7 +347,7 @@ first visit lands on a setup screen, not the status page (see
 you should see the status card showing Online, uptime, latency, and guild
 count.
 
-#### Step 7 — updating
+#### Step 6 — updating
 
 Whenever a new image is pushed to `ghcr.io/rem1706/rem1706bot:latest` (i.e.
 after every push to `main`):

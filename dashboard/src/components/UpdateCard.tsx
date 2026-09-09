@@ -14,8 +14,8 @@ interface CheckResult {
 // bot/src/update.js and the `volumes:` comment in docker-compose.yml. Auth
 // is shared with the rest of the dashboard now (AuthGate/useAuth), so this
 // no longer needs its own password field.
-const cardClass = 'flex h-full min-h-0 flex-col rounded-2xl border border-slate-800 bg-slate-900 p-6';
-const cardTitleClass = 'mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400';
+const cardClass = 'flex h-full min-h-0 flex-col border border-border bg-panel p-6';
+const cardTitleClass = 'mb-3 text-xs font-semibold uppercase tracking-wide text-ink-muted';
 
 export default function UpdateCard() {
   const { authFetch } = useAuth();
@@ -64,7 +64,7 @@ export default function UpdateCard() {
   if (!enabled) return null;
 
   const buttonClass =
-    'rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50';
+    'border border-border bg-ink px-4 py-2 text-sm font-semibold text-paper transition hover:bg-ink-hover disabled:cursor-not-allowed disabled:opacity-50';
 
   return (
     <div className={cardClass}>
@@ -81,20 +81,20 @@ export default function UpdateCard() {
         <div className="mt-4">
           {result.updateAvailable ? (
             <>
-              <p className="mb-2 text-sm font-semibold text-slate-100">Update available.</p>
+              <p className="mb-2 text-sm font-semibold text-ink">Update available.</p>
               <Button onClick={handleApply} className={buttonClass}>
                 Apply update
               </Button>
             </>
           ) : (
-            <p className="text-sm text-slate-400">Already up to date.</p>
+            <p className="text-sm text-ink-muted">Already up to date.</p>
           )}
         </div>
       )}
 
-      {phase === 'applying' && <p className="mt-4 text-sm text-slate-400">Applying update…</p>}
+      {phase === 'applying' && <p className="mt-4 text-sm text-ink-muted">Applying update…</p>}
       {(phase === 'applied' || phase === 'error') && (
-        <p className={`mt-4 text-sm ${phase === 'error' ? 'text-red-400' : 'text-slate-400'}`}>{message}</p>
+        <p className={`mt-4 text-sm ${phase === 'error' ? 'text-danger' : 'text-ink-muted'}`}>{message}</p>
       )}
     </div>
   );

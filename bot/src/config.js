@@ -8,8 +8,6 @@ if (!DISCORD_TOKEN) {
 
 module.exports = {
   DISCORD_TOKEN,
-  CLIENT_ID: process.env.CLIENT_ID,
-  GUILD_ID: process.env.GUILD_ID,
   API_PORT: Number(process.env.API_PORT) || 3001,
   API_HOST: process.env.API_HOST || '127.0.0.1',
   // The password itself is never an env var -- it's set once via the

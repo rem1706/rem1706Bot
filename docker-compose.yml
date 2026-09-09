@@ -13,12 +13,11 @@ services:
     # file. The x-casaos.envs block below (schema verified against a real,
     # currently-published CasaOS-AppStore app) gives CasaOS's install
     # wizard friendly labels/descriptions to render these as form fields
-    # instead of raw KEY=value inputs. CLIENT_ID/GUILD_ID are only needed
-    # for the one-time deploy-commands step, not at boot.
+    # instead of raw KEY=value inputs. DISCORD_TOKEN is the only thing
+    # required to boot -- slash commands register globally (every server
+    # the bot is invited to, no per-server ID needed) automatically on login.
     environment:
       DISCORD_TOKEN: ""
-      CLIENT_ID: ""
-      GUILD_ID: ""
       API_PORT: "3001"
       # Just a label for the Basic Auth username/prompt -- not a secret.
       # The actual password is set once via the dashboard's first-boot
@@ -48,13 +47,7 @@ services:
       envs:
         - container: DISCORD_TOKEN
           description:
-            en_US: Discord bot token, from the Discord Developer Portal (Bot -> Reset Token). Required.
-        - container: CLIENT_ID
-          description:
-            en_US: Discord application Client ID (OAuth2 -> General). Only needed for one-time slash-command registration; can be left blank and set later.
-        - container: GUILD_ID
-          description:
-            en_US: Discord server (guild) ID to register slash commands to. Only needed for one-time slash-command registration; can be left blank and set later.
+            en_US: Discord bot token, from the Discord Developer Portal (Bot -> Reset Token). Required -- nothing else is needed to boot; slash commands register globally on login.
       ports:
         - container: "3001"
           description:
