@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { Button } from '@base-ui/react/button';
+import { useAuth } from '../lib/auth';
 
 type Phase = 'idle' | 'checking' | 'checked' | 'applying' | 'applied' | 'error';
 
@@ -7,25 +9,23 @@ interface CheckResult {
   currentDigest: string | null;
 }
 
-// See bot/src/update.js and the `volumes:` comment in docker-compose.yml —
-// this card only renders once /api/update/enabled confirms ADMIN_PASSWORD is
-// set server-side; it's never shown as a disabled/greyed-out control that
-// implies the feature exists but isn't configured.
-const API_BASE = import.meta.env.PUBLIC_API_URL ?? '';
-
-function authHeader(password: string): HeadersInit {
-  return { Authorization: `Basic ${btoa(`admin:${password}`)}` };
-}
+// Renders only once /api/update/enabled confirms the self-update feature is
+// actually wired up (docker.sock + deploy-dir mounts present) -- see
+// bot/src/update.js and the `volumes:` comment in docker-compose.yml. Auth
+// is shared with the rest of the dashboard now (AuthGate/useAuth), so this
+// no longer needs its own password field.
+const cardClass = 'flex h-full min-h-0 flex-col rounded-2xl border border-slate-800 bg-slate-900 p-6';
+const cardTitleClass = 'mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400';
 
 export default function UpdateCard() {
+  const { authFetch } = useAuth();
   const [enabled, setEnabled] = useState(false);
-  const [password, setPassword] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
   const [result, setResult] = useState<CheckResult | null>(null);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
-    fetch(`${API_BASE}/api/update/enabled`)
+    authFetch('/api/update/enabled')
       .then((res) => res.json())
       .then((data) => setEnabled(Boolean(data.enabled)))
       .catch(() => setEnabled(false));
@@ -35,7 +35,7 @@ export default function UpdateCard() {
     setPhase('checking');
     setMessage('');
     try {
-      const res = await fetch(`${API_BASE}/api/update/check`, { headers: authHeader(password) });
+      const res = await authFetch('/api/update/check');
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setResult(data);
@@ -50,10 +50,7 @@ export default function UpdateCard() {
     setPhase('applying');
     setMessage('');
     try {
-      const res = await fetch(`${API_BASE}/api/update/apply`, {
-        method: 'POST',
-        headers: authHeader(password),
-      });
+      const res = await authFetch('/api/update/apply', { method: 'POST' });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setPhase('applied');
@@ -66,42 +63,38 @@ export default function UpdateCard() {
 
   if (!enabled) return null;
 
+  const buttonClass =
+    'rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50';
+
   return (
-    <div className="card">
-      <h2>Update</h2>
-      <div className="update-controls">
-        <input
-          type="password"
-          placeholder="Admin password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          disabled={phase === 'checking' || phase === 'applying'}
-        />
-        <button onClick={handleCheck} disabled={!password || phase === 'checking' || phase === 'applying'}>
-          {phase === 'checking' ? 'Checking…' : 'Check for updates'}
-        </button>
-      </div>
+    <div className={cardClass}>
+      <h2 className={cardTitleClass}>Update</h2>
+      <Button
+        onClick={handleCheck}
+        disabled={phase === 'checking' || phase === 'applying'}
+        className={buttonClass}
+      >
+        {phase === 'checking' ? 'Checking…' : 'Check for updates'}
+      </Button>
 
       {phase === 'checked' && result && (
-        <div className="update-result">
+        <div className="mt-4">
           {result.updateAvailable ? (
             <>
-              <p>
-                <strong>Update available.</strong>
-              </p>
-              <button onClick={handleApply} disabled={phase !== 'checked'}>
+              <p className="mb-2 text-sm font-semibold text-slate-100">Update available.</p>
+              <Button onClick={handleApply} className={buttonClass}>
                 Apply update
-              </button>
+              </Button>
             </>
           ) : (
-            <p className="muted">Already up to date.</p>
+            <p className="text-sm text-slate-400">Already up to date.</p>
           )}
         </div>
       )}
 
-      {phase === 'applying' && <p className="muted">Applying update…</p>}
+      {phase === 'applying' && <p className="mt-4 text-sm text-slate-400">Applying update…</p>}
       {(phase === 'applied' || phase === 'error') && (
-        <p className={phase === 'error' ? 'update-error' : 'muted'}>{message}</p>
+        <p className={`mt-4 text-sm ${phase === 'error' ? 'text-red-400' : 'text-slate-400'}`}>{message}</p>
       )}
     </div>
   );

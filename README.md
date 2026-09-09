@@ -8,7 +8,8 @@ the built image are private.
 Scope is intentionally minimal: a handful of slash commands
 (`/status`, `/ping`, `/uptime`, `/help`, `/avatar`, `/roll`) and a
 dashboard page showing live status, recent command activity, and the
-guilds the bot is in. No auth on the dashboard.
+guilds the bot is in, gated behind a single admin login set up on first
+boot (see [Authentication](#authentication)).
 
 ## Naming note
 
@@ -24,13 +25,20 @@ bot/               discord.js v14 bot + internal Express API
   src/
     commands/      one file per slash command ({ data, execute } exports)
     commandHandler.js
-    api.js         GET /api/status, serves the dashboard's static build in prod
+    api.js         API routes, auth gating, serves the dashboard's static build in prod
+    auth.js        persisted admin-password setup/verify (see Authentication)
+    update.js      self-update feature (see Self-update)
     config.js
     index.js       entry point
     deploy-commands.js
-dashboard/         Astro site with a React status panel
+data/              gitignored -- admin-credentials.json persists here (docker-compose.yml's `data` volume)
+dashboard/         Astro + React, styled with Tailwind + Base UI
   src/
-    components/StatusPanel.tsx
+    components/App.tsx        root: AuthGate + the card grid
+    components/AuthGate.tsx   setup/login flow, wraps everything else
+    components/SetupForm.tsx, LoginForm.tsx
+    components/StatusPanel.tsx, UpdateCard.tsx
+    lib/auth.tsx    auth context (authFetch, credentials)
     pages/index.astro
 Dockerfile          multi-stage build, single image for both
 docker-compose.yml   also doubles as the CasaOS "Install a customized app" source
@@ -71,8 +79,8 @@ invite the bot to your server.
 | `GUILD_ID`       | for deploy-commands only | — | target guild for command registration |
 | `API_PORT`       | no       | `3001`      | internal Express API port              |
 | `API_HOST`       | no       | `127.0.0.1` | bind address (localhost by default)    |
-| `ADMIN_USER`     | no       | `admin`     | Basic Auth username for the dashboard's self-update feature |
-| `ADMIN_PASSWORD` | no       | — (unset)   | Basic Auth password for self-update. **Leave unset to disable that feature entirely** — see [Self-update](#self-update-dashboard) below before setting it |
+| `ADMIN_USER`     | no       | `admin`     | Basic Auth username for the whole dashboard — see [Authentication](#authentication) |
+| `ADMIN_CREDENTIALS_FILE` | no | `/data/admin-credentials.json` | Where the hashed admin password is persisted. Change only for local dev — the deployed container always uses `/data` (matching `docker-compose.yml`'s volume) |
 
 ### `dashboard/.env` (local dev — copy from `dashboard/.env.example`)
 
@@ -117,16 +125,24 @@ Run (dummy env vars, just to confirm it starts):
 ```bash
 docker run -d --name rem1706bot-test -p 4321:3001 \
   -e DISCORD_TOKEN=your-real-or-dummy-token \
+  -v "$(pwd)/data:/data" \
   rem1706bot:local
-curl http://localhost:4321/api/status
+curl http://localhost:4321/api/auth/status   # {"configured":false,...} until you complete setup in the browser
+curl http://localhost:4321/api/status        # 428 until then -- see Authentication
 ```
 
+`/api/status` (and everything else with real data) requires completing the
+dashboard's first-boot setup first — see [Authentication](#authentication).
+The `-v .../data:/data` mount is what makes that persist across
+`docker restart`/recreation; without it every restart resets to first-boot.
+
 This was built and run locally during development (`docker build` then
-`docker run`, with the `/api/status` route and the dashboard's static HTML
-both verified over the published port, and `bot/src/deploy-commands.js`
-confirmed reachable/loadable inside the built image). If you're picking
-this repo up in an environment with no Docker daemon available, that
-verification can't be repeated there — check `docker version` first.
+`docker run`, with the auth flow, `/api/status` route, and the dashboard's
+static HTML all verified over the published port, and
+`bot/src/deploy-commands.js` confirmed reachable/loadable inside the built
+image). If you're picking this repo up in an environment with no Docker
+daemon available, that verification can't be repeated there — check
+`docker version` first.
 
 Internally the image uses [pnpm](https://pnpm.io) (provisioned via
 Corepack, already bundled in `node:22-alpine`) rather than npm — see the
@@ -186,8 +202,8 @@ screen; exact field layout/wording can still vary by CasaOS version):
 | Web UI — path | `/` (default) |
 | Network | `bridge` (default) |
 | Port (+ Add) | container `3001` → host `4321` |
-| Volumes | none needed for normal use — see [Self-update](#self-update-dashboard) if you want that optional feature, which needs three specific mounts |
-| Environment Variables (+ Add) | `DISCORD_TOKEN` = your bot token (**required**); `CLIENT_ID`, `GUILD_ID` = optional now, only needed for the one-time slash-command registration in step 3 below; `ADMIN_PASSWORD` = leave blank unless enabling [Self-update](#self-update-dashboard) |
+| Volumes (+ Add) | container `/data` → a host path of your choice (**required** — see [Authentication](#authentication), this is where the admin password persists). Add the three extra mounts from [Self-update](#self-update-dashboard) too if you want that optional feature |
+| Environment Variables (+ Add) | `DISCORD_TOKEN` = your bot token (**required**); `CLIENT_ID`, `GUILD_ID` = optional now, only needed for the one-time slash-command registration in step 3 below |
 | Container Name | `rem1706bot` |
 | Restart Policy | `unless-stopped` |
 | Privileges | off (default) |
@@ -207,10 +223,13 @@ port (`3001`) always stays the same.
 
 1. Fill in the form per the table above and click **Install**. CasaOS
    creates and starts the container.
-2. Verify: the app's tile shows on your CasaOS dashboard, and its **Open**
-   button leads to the dashboard — you should see the status card showing
+2. Open the dashboard via CasaOS's **Open** button (or `http://<host>:4321`
+   directly) — you'll land on a first-boot setup screen, not the status
+   page yet. Choose an admin password there (see
+   [Authentication](#authentication)) before continuing.
+3. Verify: after setup/login, you should see the status card showing
    Online, uptime, latency, and guild count.
-3. Register slash commands once `CLIENT_ID`/`GUILD_ID` are set (one-time):
+4. Register slash commands once `CLIENT_ID`/`GUILD_ID` are set (one-time):
    open the app's console/exec feature from CasaOS's app management view
    (current CasaOS versions expose a per-app "Console"/terminal action) and
    run:
@@ -222,10 +241,10 @@ port (`3001`) always stays the same.
    `docker exec rem1706bot node bot/src/deploy-commands.js`.
    You should see `[deploy-commands] registering 6 command(s)...` followed
    by `[deploy-commands] done`.
-4. **Updating**: when a new image lands on `ghcr.io/rem1706/rem1706bot:latest`
+5. **Updating**: when a new image lands on `ghcr.io/rem1706/rem1706bot:latest`
    (after every push to `main`), use CasaOS's per-app **Update** action if
    it detects a newer image; otherwise remove and reinstall.
-5. **Removing**: uninstall from the app's management menu in CasaOS.
+6. **Removing**: uninstall from the app's management menu in CasaOS.
 
 > The field values above are verified against a real CasaOS "Install a
 > customized app" screen. What's *not* verified end-to-end in this
@@ -326,8 +345,10 @@ management view (it won't have a CasaOS app icon or store entry since it
 wasn't installed through the App Store, but it shows up as a running
 container like any other).
 
-Finally, open `http://<host>:4321` in a browser on the same network — you
-should see the status card showing Online, uptime, latency, and guild
+Finally, open `http://<host>:4321` in a browser on the same network — the
+first visit lands on a setup screen, not the status page (see
+[Authentication](#authentication)); choose an admin password there, then
+you should see the status card showing Online, uptime, latency, and guild
 count.
 
 #### Step 7 — updating
@@ -384,11 +405,41 @@ docker compose down       # stops and removes the container
 docker rmi ghcr.io/rem1706/rem1706bot:latest   # optional: also remove the image
 ```
 
+## Authentication
+
+The whole dashboard requires login — there's a single admin account, set up
+on first boot rather than pre-configured.
+
+**How it works**: `bot/src/auth.js` persists a salted-hash of the admin
+password to `/data/admin-credentials.json` (the `data` volume in
+`docker-compose.yml` — **required**, not optional, since without it the
+password resets on every container recreation). `bot/src/api.js` gates
+every data/action route (`/api/status`, `/api/update/*`) behind HTTP Basic
+Auth checked against that hash, and fails closed: before the password is
+set, those routes return `428` rather than allowing access. Only the static
+app shell (the HTML/JS/CSS bundle itself, not any bot data) is served
+without auth — it has to be, so the browser can load the login/setup form
+in the first place. No data or action is reachable without logging in.
+
+**First boot**: open the dashboard and you'll see a setup screen instead of
+a login — choose a password there (minimum 8 characters). It can't be
+changed later through the UI; to reset it, stop the container and delete
+`admin-credentials.json` from the `data` volume, which puts it back into
+first-boot state.
+
+**Username**: set via `ADMIN_USER` (default `admin`) — it's a label, not a
+secret, and isn't itself part of what's persisted.
+
+**Session behavior**: the browser stores the entered credentials in
+`sessionStorage` (cleared when the tab closes) and attaches them as a Basic
+Auth header on every API request — not a real server-side session, just
+enough to avoid re-prompting on every poll.
+
 ## Self-update (dashboard)
 
 The dashboard has an **Update** card that can check for and apply new
-images without SSH — but it's opt-in and off by default, because of what it
-actually requires.
+images without SSH — but it's opt-in, because of what it actually requires
+on top of the login above.
 
 ### How it works
 
@@ -410,46 +461,50 @@ container needs:
 - if the image is private, the registry credentials it needs, mounted
   read-only from the host's own `~/.docker/config.json`.
 
-All of that is real privilege escalation, on a dashboard that otherwise has
-**no authentication at all** (see the Known limitation below). That
-combination is why the two endpoints this powers (`/api/update/check`,
-`/api/update/apply`) are gated behind HTTP Basic Auth via `ADMIN_PASSWORD`,
-and **fail closed**: if `ADMIN_PASSWORD` is unset, they return `503`
-unconditionally rather than falling back to open access, and the
-dashboard's Update card doesn't render at all (it checks the unauthenticated
-`/api/update/enabled` first and hides itself if the feature isn't
-configured).
+All of that is real privilege escalation. The mitigation is the login above
+(these endpoints are gated the same as everything else) plus the fact that
+the feature only activates if those specific mounts are actually present:
+`/api/update/enabled` checks for the socket and the mounted compose file at
+runtime (`bot/src/update.js`'s `isAvailable()`), and the Update card doesn't
+render at all if either is missing — so removing the mounts (see "If you'd
+rather not" below) fully disables it, no env var needed.
 
 ### Enabling it
 
-In `docker-compose.yml`, set a real `ADMIN_PASSWORD` (Method B: edit the
-file directly; Method A: fill it in as a form field — see the field table
-above). The three extra volume mounts (`docker.sock`, `.:/deploy:ro`,
+The three extra volume mounts (`docker.sock`, `.:/deploy:ro`,
 `${HOME}/.docker/config.json:...:ro`) are already in the shipped compose
-file; `${HOME}` only resolves correctly when running via `docker compose`
-itself (Method B) — if you're filling in CasaOS's manual form (Method A),
-you'll need to type the actual resolved host path (e.g.
+file — nothing to configure beyond having completed the Authentication
+setup above. `${HOME}` only resolves correctly when running via `docker
+compose` itself (Method B) — if you're filling in CasaOS's manual form
+(Method A), you'll need to type the actual resolved host path (e.g.
 `/home/youruser/.docker/config.json`) instead of the literal `${HOME}`
 text, since CasaOS's form doesn't do shell-style variable interpolation.
 
-Once set, the dashboard's Update card appears: enter the admin password,
-**Check for updates** (this actually runs `docker compose pull` and diffs
-the image digest before/after — cheap when nothing changed, since Docker
-only exchanges manifests, not layer data, for an unchanged image), then
-**Apply update** if one's available. Applying fires the update detached
-(so it survives this container being replaced mid-update) and responds
-immediately; the bot restarts within a few seconds.
+Once logged in, the dashboard's Update card appears (if the mounts are
+present): **Check for updates** (this actually runs `docker compose pull`
+and diffs the image digest before/after — cheap when nothing changed, since
+Docker only exchanges manifests, not layer data, for an unchanged image),
+then **Apply update** if one's available. Applying fires the update
+detached (so it survives this container being replaced mid-update) and
+responds immediately; the bot restarts within a few seconds.
 
 ### If you'd rather not
 
-This is entirely optional. Leaving `ADMIN_PASSWORD` unset keeps the feature
-fully disabled (the volume mounts stay harmless/unused) and the documented
-`docker compose pull && docker compose up -d` over SSH (Method B, Step 4)
-remains the way to update — no socket access, no added attack surface.
+This is entirely optional. Remove the three self-update-specific mounts
+(`docker.sock`, `.:/deploy:ro`, the registry-config mount — keep the `data`
+volume, that one's for login, not this) from `docker-compose.yml` to
+disable the feature entirely — the Update card won't render, and the
+documented `docker compose pull && docker compose up -d` over SSH (Method
+B, Step 4) remains the way to update — no socket access, no added attack
+surface.
 
 ## Known limitation / TODO
 
-The dashboard page has **no authentication**. This is acceptable for a
-private home-network deployment where the port isn't exposed to the
-internet, but it must not be exposed publicly as-is. Add auth (even
-something simple like HTTP basic auth in front of it) before doing so.
+All dashboard data/actions require login (see [Authentication](#authentication)),
+but the static app shell (HTML/JS/CSS) itself is still served without auth —
+unavoidable, since the browser needs it to render the login form at all. No
+bot data or state-changing action is exposed by that, but don't treat "the
+page loads" as "you're authenticated". If this is ever exposed beyond a
+private home network, that's still one more reason (on top of the usual
+ones) to put a real reverse proxy / VPN in front of it rather than the
+published port directly.

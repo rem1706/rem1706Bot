@@ -4,6 +4,7 @@ node_modules/
 !.env.example
 dashboard/dist/
 dashboard/.astro/
+/data/
 npm-debug.log*
 *.log
 .DS_Store

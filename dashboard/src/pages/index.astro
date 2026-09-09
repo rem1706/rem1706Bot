@@ -1,6 +1,6 @@
 ---
-import StatusPanel from '../components/StatusPanel';
-import UpdateCard from '../components/UpdateCard';
+import App from '../components/App';
+import '../styles/global.css';
 ---
 <!doctype html>
 <html lang="en">
@@ -10,158 +10,14 @@ import UpdateCard from '../components/UpdateCard';
   <title>rem1706Bot status</title>
   <style is:global>
     :root {
-      color-scheme: light dark;
-      font-family: system-ui, sans-serif;
-      --bg: #111318;
-      --card-bg: #181b22;
-      --border: #2a2d36;
-      --text: #e6e8ee;
-      --muted: #9098a8;
-      --accent: #5865f2;
-      --online: #46d160;
-      --offline: #e5484d;
-    }
-    * {
-      box-sizing: border-box;
+      color-scheme: dark;
     }
     body {
       margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: flex-start;
-      justify-content: center;
-      padding: 3rem 1.5rem;
-      background: var(--bg);
-      color: var(--text);
-    }
-    .panel {
-      display: grid;
-      gap: 1rem;
-      width: 100%;
-      max-width: 420px;
-    }
-    .card {
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.5rem;
-      background: var(--card-bg);
-    }
-    .card h2 {
-      margin: 0 0 0.75rem;
-      font-size: 0.95rem;
-      font-weight: 600;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    .muted {
-      color: var(--muted);
-    }
-    .status-card .dot {
-      display: inline-block;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      margin-right: 0.5rem;
-      background: var(--offline);
-    }
-    .status-card.online .dot {
-      background: var(--online);
-      box-shadow: 0 0 8px var(--online);
-    }
-    .status-card strong {
-      font-size: 1.1rem;
-    }
-    .stats {
-      margin: 1rem 0 0;
-      display: grid;
-      grid-template-columns: auto 1fr;
-      gap: 0.4rem 1rem;
-    }
-    .stats dt {
-      color: var(--muted);
-    }
-    .stats dd {
-      margin: 0;
-      text-align: right;
-    }
-    .activity-list,
-    .guild-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: grid;
-      gap: 0.6rem;
-      max-height: 260px;
-      overflow-y: auto;
-    }
-    .activity-list li,
-    .guild-list li {
-      display: flex;
-      align-items: baseline;
-      gap: 0.4rem;
-      font-size: 0.9rem;
-      border-bottom: 1px solid var(--border);
-      padding-bottom: 0.5rem;
-    }
-    .activity-list li:last-child,
-    .guild-list li:last-child {
-      border-bottom: none;
-      padding-bottom: 0;
-    }
-    .command-name,
-    .guild-name {
-      font-weight: 600;
-      color: var(--accent);
-    }
-    .timestamp {
-      margin-left: auto;
-      color: var(--muted);
-      font-size: 0.8rem;
-      white-space: nowrap;
-    }
-    .update-controls {
-      display: flex;
-      gap: 0.5rem;
-    }
-    .update-controls input {
-      flex: 1;
-      min-width: 0;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.5rem 0.75rem;
-      color: var(--text);
-      font-size: 0.9rem;
-    }
-    .card button {
-      background: var(--accent);
-      border: none;
-      border-radius: 8px;
-      padding: 0.5rem 0.9rem;
-      color: white;
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .card button:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-    .update-result {
-      margin-top: 0.75rem;
-    }
-    .update-error {
-      color: var(--offline);
-      margin: 0.75rem 0 0;
     }
   </style>
 </head>
 <body>
-  <div class="panel">
-    <StatusPanel client:load />
-    <UpdateCard client:load />
-  </div>
+  <App client:load />
 </body>
 </html>

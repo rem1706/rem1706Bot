@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../lib/auth';
 
 interface CommandEntry {
   name: string;
@@ -51,14 +52,11 @@ function formatRelativeTime(iso: string): string {
   return relativeTimeFormat.format(Math.round(duration), 'year');
 }
 
-// PUBLIC_API_URL is baked in at Astro build time. The Docker image is built
-// once (in CI) without it set, so it falls back to a relative path here —
-// which works because in production the bot's Express app serves both the
-// API and this static page from the same origin. Only local dev, where the
-// dashboard runs on its own Astro dev server, needs PUBLIC_API_URL set.
-const API_BASE = import.meta.env.PUBLIC_API_URL ?? '';
+const cardClass = 'flex h-full min-h-0 flex-col rounded-2xl border border-slate-800 bg-slate-900 p-6';
+const cardTitleClass = 'mb-3 text-xs font-semibold uppercase tracking-wide text-slate-400';
 
 export default function StatusPanel() {
+  const { authFetch } = useAuth();
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState(false);
 
@@ -67,7 +65,7 @@ export default function StatusPanel() {
 
     async function poll() {
       try {
-        const res = await fetch(`${API_BASE}/api/status`);
+        const res = await authFetch('/api/status');
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data: Status = await res.json();
         if (!cancelled) {
@@ -89,56 +87,68 @@ export default function StatusPanel() {
 
   if (error || !status) {
     return (
-      <div className="card status-card offline">
-        <span className="dot" />
-        <strong>Offline</strong>
-        <p className="muted">Could not reach the bot's status API.</p>
+      <div className={cardClass}>
+        <span className="mb-2 inline-block h-2.5 w-2.5 rounded-full bg-red-500" />
+        <strong className="text-lg text-slate-100">Offline</strong>
+        <p className="mt-2 text-sm text-slate-400">Could not reach the bot's status API.</p>
       </div>
     );
   }
 
   return (
     <>
-      <div className={`card status-card ${status.online ? 'online' : 'offline'}`}>
-        <span className="dot" />
-        <strong>{status.online ? 'Online' : 'Offline'}</strong>
-        <dl className="stats">
-          <dt>Uptime</dt>
-          <dd>{formatUptime(status.uptimeSeconds)}</dd>
-          <dt>Latency</dt>
-          <dd>{status.latencyMs}ms</dd>
-          <dt>Guilds</dt>
-          <dd>{status.guildCount}</dd>
+      <div className={cardClass}>
+        <span
+          className={`mb-2 inline-block h-2.5 w-2.5 rounded-full ${
+            status.online ? 'bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400' : 'bg-red-500'
+          }`}
+        />
+        <strong className="text-lg text-slate-100">{status.online ? 'Online' : 'Offline'}</strong>
+        <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+          <dt className="text-slate-400">Uptime</dt>
+          <dd className="text-right text-slate-100">{formatUptime(status.uptimeSeconds)}</dd>
+          <dt className="text-slate-400">Latency</dt>
+          <dd className="text-right text-slate-100">{status.latencyMs}ms</dd>
+          <dt className="text-slate-400">Guilds</dt>
+          <dd className="text-right text-slate-100">{status.guildCount}</dd>
         </dl>
       </div>
 
-      <div className="card">
-        <h2>Recent activity</h2>
+      <div className={cardClass}>
+        <h2 className={cardTitleClass}>Recent activity</h2>
         {status.commandHistory.length === 0 ? (
-          <p className="muted">No commands run yet.</p>
+          <p className="text-sm text-slate-400">No commands run yet.</p>
         ) : (
-          <ul className="activity-list">
+          <ul className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
             {status.commandHistory.map((entry, i) => (
-              <li key={`${entry.at}-${i}`}>
-                <span className="command-name">/{entry.name}</span>
-                <span className="muted"> by {entry.user}</span>
-                <span className="timestamp">{formatRelativeTime(entry.at)}</span>
+              <li
+                key={`${entry.at}-${i}`}
+                className="flex items-baseline gap-1.5 border-b border-slate-800 pb-3 text-sm last:border-b-0 last:pb-0"
+              >
+                <span className="font-semibold text-indigo-400">/{entry.name}</span>
+                <span className="text-slate-400"> by {entry.user}</span>
+                <span className="ml-auto whitespace-nowrap text-xs text-slate-500">
+                  {formatRelativeTime(entry.at)}
+                </span>
               </li>
             ))}
           </ul>
         )}
       </div>
 
-      <div className="card">
-        <h2>Servers ({status.guilds.length})</h2>
+      <div className={cardClass}>
+        <h2 className={cardTitleClass}>Servers ({status.guilds.length})</h2>
         {status.guilds.length === 0 ? (
-          <p className="muted">Not in any servers.</p>
+          <p className="text-sm text-slate-400">Not in any servers.</p>
         ) : (
-          <ul className="guild-list">
+          <ul className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
             {status.guilds.map((guild) => (
-              <li key={guild.id}>
-                <span className="guild-name">{guild.name}</span>
-                <span className="muted">{guild.memberCount} members</span>
+              <li
+                key={guild.id}
+                className="flex items-baseline gap-1.5 border-b border-slate-800 pb-3 text-sm last:border-b-0 last:pb-0"
+              >
+                <span className="font-semibold text-indigo-400">{guild.name}</span>
+                <span className="ml-auto text-slate-400">{guild.memberCount} members</span>
               </li>
             ))}
           </ul>

@@ -1,33 +1,32 @@
 const path = require('node:path');
 const fs = require('node:fs');
-const crypto = require('node:crypto');
 const express = require('express');
-const { checkForUpdate, applyUpdate } = require('./update');
+const auth = require('./auth');
+const { isAvailable, checkForUpdate, applyUpdate } = require('./update');
 
-function timingSafeEqual(a, b) {
+function timingSafeEqualStr(a, b) {
   const bufA = Buffer.from(a);
   const bufB = Buffer.from(b);
-  return bufA.length === bufB.length && crypto.timingSafeEqual(bufA, bufB);
+  return bufA.length === bufB.length && require('node:crypto').timingSafeEqual(bufA, bufB);
 }
 
-// Gates /api/update/*. Fails closed: if ADMIN_PASSWORD isn't set, these
-// routes are unreachable rather than falling back to no-auth-required --
-// see the comment above `volumes:` in docker-compose.yml for why this
-// matters (the routes can trigger host-level Docker operations).
-function requireAdmin(config) {
+// Gates every /api/* route below except /api/auth/*. Fails closed in both
+// directions: unconfigured -> 428 (client should show the setup form, not
+// treat this as "no auth needed"); configured but no/bad credentials -> 401.
+function requireAuth(config) {
   return (req, res, next) => {
-    if (!config.ADMIN_PASSWORD) {
-      return res.status(503).json({ error: 'update feature not configured (ADMIN_PASSWORD unset)' });
+    if (!auth.isConfigured()) {
+      return res.status(428).json({ error: 'setup required' });
     }
     const header = req.headers.authorization || '';
     const [scheme, encoded] = header.split(' ');
     if (scheme !== 'Basic' || !encoded) {
-      res.set('WWW-Authenticate', 'Basic realm="rem1706bot admin"');
+      res.set('WWW-Authenticate', 'Basic realm="rem1706bot"');
       return res.status(401).json({ error: 'authentication required' });
     }
     const [user, pass] = Buffer.from(encoded, 'base64').toString('utf8').split(':');
-    if (!timingSafeEqual(user || '', config.ADMIN_USER) || !timingSafeEqual(pass || '', config.ADMIN_PASSWORD)) {
-      res.set('WWW-Authenticate', 'Basic realm="rem1706bot admin"');
+    if (!timingSafeEqualStr(user || '', config.ADMIN_USER) || !auth.verifyPassword(pass || '')) {
+      res.set('WWW-Authenticate', 'Basic realm="rem1706bot"');
       return res.status(401).json({ error: 'invalid credentials' });
     }
     next();
@@ -37,8 +36,37 @@ function requireAdmin(config) {
 // state is a shared mutable object updated by index.js (e.g. lastCommand)
 function createApp(client, state, config) {
   const app = express();
+  app.use(express.json());
 
-  app.get('/api/status', (req, res) => {
+  // Public: lets the dashboard's app shell decide whether to show the
+  // first-boot setup form or the login form, before any credentials exist.
+  app.get('/api/auth/status', (req, res) => {
+    res.json({ configured: auth.isConfigured(), username: config.ADMIN_USER });
+  });
+
+  // Public, but only does anything useful once: auth.setPassword refuses to
+  // overwrite an existing credential, so this can't be used to take over an
+  // already-configured instance.
+  app.post('/api/auth/setup', (req, res) => {
+    const { password } = req.body || {};
+    if (typeof password !== 'string' || password.length < 8) {
+      return res.status(400).json({ error: 'password must be at least 8 characters' });
+    }
+    if (auth.isConfigured()) {
+      return res.status(409).json({ error: 'already configured' });
+    }
+    try {
+      auth.setPassword(password);
+      res.status(201).json({ ok: true });
+    } catch (err) {
+      console.error('[auth] setup failed:', err);
+      res.status(500).json({ error: 'setup failed' });
+    }
+  });
+
+  const requireAuthMw = requireAuth(config);
+
+  app.get('/api/status', requireAuthMw, (req, res) => {
     const guilds = client.guilds.cache.map((guild) => ({
       id: guild.id,
       name: guild.name,
@@ -56,14 +84,11 @@ function createApp(client, state, config) {
     });
   });
 
-  // Unauthenticated on purpose -- just tells the dashboard whether to show
-  // the update UI at all. Reveals no secret; ADMIN_PASSWORD itself is never
-  // sent back.
-  app.get('/api/update/enabled', (req, res) => {
-    res.json({ enabled: Boolean(config.ADMIN_PASSWORD) });
+  app.get('/api/update/enabled', requireAuthMw, (req, res) => {
+    res.json({ enabled: isAvailable() });
   });
 
-  app.get('/api/update/check', requireAdmin(config), async (req, res) => {
+  app.get('/api/update/check', requireAuthMw, async (req, res) => {
     try {
       const result = await checkForUpdate();
       res.json(result);
@@ -73,7 +98,7 @@ function createApp(client, state, config) {
     }
   });
 
-  app.post('/api/update/apply', requireAdmin(config), (req, res) => {
+  app.post('/api/update/apply', requireAuthMw, (req, res) => {
     try {
       applyUpdate();
       res.status(202).json({ status: 'update started' });
@@ -83,9 +108,11 @@ function createApp(client, state, config) {
     }
   });
 
-  // In production the same process serves the dashboard's built static
-  // files (see Dockerfile). If that build output isn't present (local dev),
-  // this is a no-op and the dashboard is served by `astro dev` instead.
+  // Deliberately public/unauthenticated: this is the static app shell (HTML/
+  // JS/CSS), not data. It has to load before the browser can show the
+  // login/setup form in the first place -- every route that returns actual
+  // bot data or can trigger an action is gated above. See README -> Deployment
+  // notes on this tradeoff.
   const dashboardDist = path.join(__dirname, '..', '..', 'dashboard', 'dist');
   if (fs.existsSync(dashboardDist)) {
     app.use(express.static(dashboardDist));

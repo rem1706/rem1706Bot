@@ -20,23 +20,27 @@ services:
       CLIENT_ID: ""
       GUILD_ID: ""
       API_PORT: "3001"
-      # Required to enable the dashboard's "check for update" / "apply
-      # update" feature (see bot/src/update.js). Those two endpoints
-      # refuse every request with 503 while ADMIN_PASSWORD is empty --
-      # they never fall back to open/no-auth. Basic Auth, so use a real
-      # password, not something guessable.
+      # Just a label for the Basic Auth username/prompt -- not a secret.
+      # The actual password is set once via the dashboard's first-boot
+      # setup screen and persisted as a salted hash in the `data` volume
+      # below, never as an env var. See README -> Authentication.
       ADMIN_USER: "admin"
-      ADMIN_PASSWORD: ""
     restart: unless-stopped
-    # These three mounts exist ONLY for the self-update feature and are a
-    # real, deliberate escalation from "stateless bot container" to
-    # "container that can control the host's Docker daemon" -- the socket
-    # mount is root-equivalent access to the whole host. That's why
-    # ADMIN_PASSWORD above is required, not optional. If you don't want
-    # this feature/risk at all, remove this `volumes:` block and instead
-    # update via `docker compose pull && docker compose up -d` over SSH
-    # (see README -> Deployment -> Method B), which needs none of this.
     volumes:
+      # Required, not optional: this is where the admin password hash
+      # (bot/src/auth.js) is persisted. Without it, every container
+      # recreation -- a plain restart, an image update, anything -- wipes
+      # the password and forces first-boot setup again.
+      - ./data:/data
+      # The three mounts below exist ONLY for the opt-in self-update
+      # feature (bot/src/update.js) and are a real, deliberate escalation
+      # from "stateless bot container" to "container that can control the
+      # host's Docker daemon" -- the socket mount is root-equivalent access
+      # to the whole host. They're harmless to leave in place if you never
+      # use that feature (dashboard login is still required either way),
+      # but remove them if you'd rather not have a container capable of
+      # this at all, and instead update via `docker compose pull &&
+      # docker compose up -d` over SSH (README -> Deployment -> Method B).
       - /var/run/docker.sock:/var/run/docker.sock
       - .:/deploy:ro
       - ${HOME}/.docker/config.json:/root/.docker/config.json:ro
@@ -51,23 +55,23 @@ services:
         - container: GUILD_ID
           description:
             en_US: Discord server (guild) ID to register slash commands to. Only needed for one-time slash-command registration; can be left blank and set later.
-        - container: ADMIN_PASSWORD
-          description:
-            en_US: Password for the dashboard's self-update feature (Basic Auth, user "admin" by default). Leave blank to disable that feature entirely.
       ports:
         - container: "3001"
           description:
             en_US: Internal port the bot's Express app (API + dashboard) listens on. Change the published port above, not this one.
       volumes:
+        - container: /data
+          description:
+            en_US: Persists the dashboard's admin password (set on first boot in the UI). Required -- without it the password resets on every restart.
         - container: /var/run/docker.sock
           description:
-            en_US: Host Docker socket, needed only for the dashboard's self-update feature. Root-equivalent host access -- see the comment above `volumes:` in this file before enabling.
+            en_US: Host Docker socket, needed only for the dashboard's optional self-update feature. Root-equivalent host access -- see the comment above `volumes:` in this file before enabling.
         - container: /deploy
           description:
             en_US: Read-only view of this compose file's own directory, so the self-update feature can run `docker compose pull`/`up -d` against it.
         - container: /root/.docker/config.json
           description:
-            en_US: Read-only registry credentials, needed only if the image is private and the self-update feature is enabled.
+            en_US: Read-only registry credentials, needed only if the image is private and the self-update feature is used.
 
 # Read by CasaOS's App Store "Install a customized app" flow to render the
 # dashboard tile (title/icon/category) and wire the "Open" button to
