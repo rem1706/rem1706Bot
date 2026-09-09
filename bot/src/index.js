@@ -6,8 +6,10 @@ const { createApp } = require('./api');
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.commands = loadCommands();
 
-const MAX_COMMAND_HISTORY = 20;
-const state = { commandHistory: [] };
+const MAX_COMMAND_HISTORY = 30;
+const MAX_LATENCY_HISTORY = 60;
+const LATENCY_SAMPLE_INTERVAL_MS = 30_000;
+const state = { commandHistory: [], latencyHistory: [] };
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log(`[bot] logged in as ${readyClient.user.tag}`);
@@ -24,6 +26,19 @@ client.once(Events.ClientReady, async (readyClient) => {
   } catch (err) {
     console.error('[bot] failed to sync commands:', err);
   }
+
+  // Feeds the dashboard's latency sparkline -- sampled independently of
+  // dashboard polling so the history exists (and keeps growing) even with
+  // no one looking at the dashboard.
+  const sampleLatency = () => {
+    // ws.ping is -1 until the first heartbeat ack lands (e.g. right at
+    // ClientReady) -- skip those so the sparkline never plots a fake spike.
+    if (readyClient.ws.ping < 0) return;
+    state.latencyHistory.push({ at: new Date().toISOString(), ms: readyClient.ws.ping });
+    state.latencyHistory.splice(0, state.latencyHistory.length - MAX_LATENCY_HISTORY);
+  };
+  sampleLatency();
+  setInterval(sampleLatency, LATENCY_SAMPLE_INTERVAL_MS);
 });
 
 client.on(Events.InteractionCreate, async (interaction) => {
@@ -38,6 +53,8 @@ client.on(Events.InteractionCreate, async (interaction) => {
       name: interaction.commandName,
       user: interaction.user.tag,
       at: new Date().toISOString(),
+      guildId: interaction.guildId,
+      guildName: interaction.guild?.name ?? null,
     });
     state.commandHistory.length = Math.min(state.commandHistory.length, MAX_COMMAND_HISTORY);
   } catch (err) {

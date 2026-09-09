@@ -71,12 +71,16 @@ function createApp(client, state, config) {
       id: guild.id,
       name: guild.name,
       memberCount: guild.memberCount,
+      iconUrl: guild.iconURL({ size: 128 }),
+      ownerId: guild.ownerId,
+      joinedAt: guild.members.me?.joinedAt?.toISOString() ?? null,
     }));
 
     res.json({
       online: client.isReady(),
       uptimeSeconds: process.uptime(),
       latencyMs: client.ws.ping,
+      latencyHistory: state.latencyHistory,
       guildCount: guilds.length,
       guilds,
       lastCommand: state.commandHistory[0] ?? null,

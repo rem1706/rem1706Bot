@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@base-ui/react/button';
-import { useAuth } from '../lib/auth';
+import { useAuth } from '../../lib/auth';
+import { widgetClass, widgetTitleClass } from '../../lib/widgetStyles';
 
 type Phase = 'idle' | 'checking' | 'checked' | 'applying' | 'applied' | 'error';
 
@@ -14,8 +15,6 @@ interface CheckResult {
 // bot/src/update.js and the `volumes:` comment in docker-compose.yml. Auth
 // is shared with the rest of the dashboard now (AuthGate/useAuth), so this
 // no longer needs its own password field.
-const cardClass = 'flex h-full min-h-0 flex-col border border-border bg-panel p-6';
-const cardTitleClass = 'mb-3 text-xs font-semibold uppercase tracking-wide text-ink-muted';
 
 export default function UpdateCard() {
   const { authFetch } = useAuth();
@@ -67,8 +66,8 @@ export default function UpdateCard() {
     'border border-border bg-ink px-4 py-2 text-sm font-semibold text-paper transition hover:bg-ink-hover disabled:cursor-not-allowed disabled:opacity-50';
 
   return (
-    <div className={cardClass}>
-      <h2 className={cardTitleClass}>Update</h2>
+    <div className={widgetClass}>
+      <h2 className={widgetTitleClass}>Update</h2>
       <Button
         onClick={handleCheck}
         disabled={phase === 'checking' || phase === 'applying'}
