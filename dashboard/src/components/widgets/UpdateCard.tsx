@@ -53,7 +53,9 @@ export default function UpdateCard() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
       setPhase('applied');
-      setMessage('Update triggered — the bot will restart shortly. Refresh in about 30s.');
+      setMessage(
+        'Update requested — a host-side watcher (cron) picks this up within a minute and restarts the bot. Refresh in a minute or two.',
+      );
     } catch (err) {
       setMessage(err instanceof Error ? err.message : 'Update failed to start');
       setPhase('error');

@@ -29,17 +29,24 @@ bot/               discord.js v14 bot + internal Express API
     auth.js        persisted admin-password setup/verify (see Authentication)
     update.js      self-update feature (see Self-update)
     config.js
-    index.js       entry point
-    deploy-commands.js
-data/              gitignored -- admin-credentials.json persists here (docker-compose.yml's `data` volume)
+    index.js       entry point -- also registers slash commands globally on login
+    deploy-commands.js   manual/CI override for the same global command sync
+data/              gitignored -- admin-credentials.json and the update-watcher's
+                   trigger file persist here (docker-compose.yml's `data` volume)
 dashboard/         Astro + React, styled with Tailwind + Base UI
   src/
-    components/App.tsx        root: AuthGate + the card grid
-    components/AuthGate.tsx   setup/login flow, wraps everything else
+    components/App.tsx          root: AuthGate + navbar + the widget grid
+    components/AuthGate.tsx     setup/login flow, wraps everything else
     components/SetupForm.tsx, LoginForm.tsx
-    components/StatusPanel.tsx, UpdateCard.tsx
-    lib/auth.tsx    auth context (authFetch, credentials)
+    components/ServerSelector.tsx   navbar server picker (Base UI Select)
+    components/widgets/         StatusWidget, LatencyWidget, ActivityWidget,
+                                 ServersWidget, UpdateCard -- one file each
+    lib/auth.tsx        auth context (authFetch, credentials)
+    lib/useBotStatus.ts  shared polling hook for /api/status
+    lib/format.ts, lib/widgetStyles.ts
     pages/index.astro
+scripts/update-watcher.sh   host-side cron script for the Update card's Apply
+                             step (see Self-update) -- never runs in a container
 Dockerfile          multi-stage build, single image for both
 docker-compose.yml   also doubles as the CasaOS "Install a customized app" source
 casaos/icon.svg      app icon referenced by docker-compose.yml's x-casaos block
@@ -439,10 +446,31 @@ on top of the login above.
 
 ### How it works
 
-`bot/src/update.js` shells out to `docker compose pull` / `docker compose
-up -d` against the deployment's own `docker-compose.yml`, running as a
-subprocess inside the bot's own container. For that to be possible, the
-container needs:
+`bot/src/update.js` shells out to `docker` (via the mounted socket) for two
+different things, and they aren't equally safe to run from inside the
+container:
+
+- **Check**: runs `docker compose pull` and diffs the local image digest
+  before/after — cheap when nothing changed (Docker only exchanges
+  manifests, not layer data). This just downloads image layers; it never
+  touches the running container, so it's safe to run as a subprocess
+  inside the bot's own container.
+- **Apply**: does **not** run `docker compose up -d` from inside the
+  container. An earlier version did, and it reliably corrupted the
+  deployment: `up -d` replaces the running container by creating a new
+  one, starting it, then killing the old one — but the process issuing
+  that command was itself a process *inside* the container being killed,
+  so it routinely got cut off mid-replace, leaving a half-created new
+  container and a force-killed original (exactly the "stuck restarting /
+  duplicate container" state — if you've hit that, this is why). Instead,
+  clicking **Apply update** just writes a small trigger file to `/data`;
+  a separate script running directly on the **host** (`scripts/update-watcher.sh`,
+  via cron — see [Enabling it](#enabling-it) below) notices the trigger and
+  performs the actual `docker compose pull && docker compose up -d` itself,
+  outside any container. Because the process doing the replacing isn't the
+  thing being replaced, there's no race to lose.
+
+For either half to work, the container needs:
 
 - the host's Docker socket mounted in (`/var/run/docker.sock`) — this is
   **root-equivalent access to the whole host**, not a narrow permission;
@@ -453,7 +481,7 @@ container needs:
   the runtime stage, only for this).
 - the compose file's own directory mounted read-only (`/deploy`), so the
   `docker compose` CLI inside the container can read the same file that
-  describes it.
+  describes it (used by the check step).
 - if the image is private, the registry credentials it needs, mounted
   read-only from the host's own `~/.docker/config.json`.
 
@@ -476,23 +504,67 @@ compose` itself (Method B) — if you're filling in CasaOS's manual form
 `/home/youruser/.docker/config.json`) instead of the literal `${HOME}`
 text, since CasaOS's form doesn't do shell-style variable interpolation.
 
+**One more one-time step, required for the Apply half specifically**:
+copy `scripts/update-watcher.sh` onto the host, next to `docker-compose.yml`
+(the same directory `docker compose` is run from), make it executable, and
+add a cron entry:
+
+```bash
+scp scripts/update-watcher.sh <user>@<host>:~/apps/rem1706bot/
+ssh <user>@<host>
+chmod +x ~/apps/rem1706bot/update-watcher.sh
+crontab -e
+# add this line -- runs every minute, but it's a no-op unless an update
+# was actually requested, so this is cheap:
+* * * * * /home/youruser/apps/rem1706bot/update-watcher.sh
+```
+
+(If you cloned the whole repo onto the host instead of just copying
+`docker-compose.yml`, the script is already there at `scripts/update-watcher.sh`
+— just symlink or copy it next to `docker-compose.yml` and skip the `scp`.)
+
+**Also fix `data/`'s ownership, once**: the bot container runs as root, so
+if `data/` didn't already exist on the host before the container's first
+boot, Docker auto-created it as `root:root` when the bind mount was set
+up — which means your own user (running the cron job above) can't delete
+the trigger file the container writes there, even though it can create
+new files fine. Check and fix if needed:
+
+```bash
+ls -ld ~/apps/rem1706bot/data   # root root means you need the chown below
+sudo chown "$(whoami)" ~/apps/rem1706bot/data
+```
+
+This only changes who owns the `data/` *directory* (i.e. who can
+create/delete files in it) — the container still runs as root and can
+write to it regardless, and `admin-credentials.json` inside it is
+unaffected. Without this, `update-watcher.sh` still applies the update
+correctly (it runs the pull+recreate before trying to clean up the
+trigger file), it'll just log a harmless "could not remove trigger file"
+warning and re-run the same update on the next cron tick.
+
+Without this cron job, clicking **Apply update** in the dashboard will
+write the trigger file but nothing will ever pick it up — the Check button
+still works either way, since it doesn't need the watcher.
+
 Once logged in, the dashboard's Update card appears (if the mounts are
-present): **Check for updates** (this actually runs `docker compose pull`
-and diffs the image digest before/after — cheap when nothing changed, since
-Docker only exchanges manifests, not layer data, for an unchanged image),
-then **Apply update** if one's available. Applying fires the update
-detached (so it survives this container being replaced mid-update) and
-responds immediately; the bot restarts within a few seconds.
+present): **Check for updates**, then **Apply update** if one's available.
+Applying responds immediately with a note that the host-side watcher picks
+it up within a minute — the bot actually restarts once that cron tick runs
+and the watcher's `docker compose pull && up -d` completes, not
+instantly. `scripts/update-watcher.sh` logs each run (with a lock file to
+avoid overlapping runs) to `update-watcher.log` next to `docker-compose.yml`
+on the host — check there if an apply doesn't seem to have taken effect.
 
 ### If you'd rather not
 
 This is entirely optional. Remove the three self-update-specific mounts
 (`docker.sock`, `.:/deploy:ro`, the registry-config mount — keep the `data`
-volume, that one's for login, not this) from `docker-compose.yml` to
-disable the feature entirely — the Update card won't render, and the
-documented `docker compose pull && docker compose up -d` over SSH (Method
-B, Step 4) remains the way to update — no socket access, no added attack
-surface.
+volume, that one's for login, not this) from `docker-compose.yml` and skip
+the cron setup above to disable the feature entirely — the Update card
+won't render, and the documented `docker compose pull && docker compose up
+-d` over SSH (Method B, Step 4) remains the way to update — no socket
+access, no added attack surface.
 
 ## Known limitation / TODO
 
