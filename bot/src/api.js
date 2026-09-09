@@ -2,6 +2,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const express = require('express');
 const auth = require('./auth');
+const commandConfig = require('./commandConfig');
 const { isAvailable, checkForUpdate, applyUpdate } = require('./update');
 
 function timingSafeEqualStr(a, b) {
@@ -86,6 +87,25 @@ function createApp(client, state, config) {
       lastCommand: state.commandHistory[0] ?? null,
       commandHistory: state.commandHistory,
     });
+  });
+
+  app.get('/api/commands', requireAuthMw, (req, res) => {
+    const descriptions = new Map([...client.commands.values()].map((c) => [c.data.name, c.data.description]));
+    const states = commandConfig.listStates(descriptions.keys());
+    res.json(states.map((state) => ({ ...state, description: descriptions.get(state.name) ?? '' })));
+  });
+
+  app.post('/api/commands/:name/toggle', requireAuthMw, (req, res) => {
+    const { name } = req.params;
+    if (!client.commands.has(name)) {
+      return res.status(404).json({ error: 'unknown command' });
+    }
+    const { enabled } = req.body || {};
+    if (typeof enabled !== 'boolean') {
+      return res.status(400).json({ error: 'enabled must be a boolean' });
+    }
+    commandConfig.setEnabled(name, enabled);
+    res.json({ name, enabled });
   });
 
   app.get('/api/update/enabled', requireAuthMw, (req, res) => {

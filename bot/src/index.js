@@ -1,6 +1,7 @@
 const { Client, GatewayIntentBits, Events } = require('discord.js');
 const config = require('./config');
 const { loadCommands } = require('./commandHandler');
+const commandConfig = require('./commandConfig');
 const { createApp } = require('./api');
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
@@ -46,6 +47,11 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
   const command = client.commands.get(interaction.commandName);
   if (!command) return;
+
+  if (!commandConfig.isEnabled(interaction.commandName)) {
+    await interaction.reply({ content: 'This command is currently disabled by an admin.', ephemeral: true });
+    return;
+  }
 
   try {
     await command.execute(interaction);

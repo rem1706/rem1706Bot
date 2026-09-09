@@ -5,11 +5,22 @@ A private Discord bot (discord.js v14) with a small companion status dashboard
 self-hosted CasaOS instance on a Raspberry Pi 4B. Both the GitHub repo and
 the built image are private.
 
-Scope is intentionally minimal: a handful of slash commands
-(`/status`, `/ping`, `/uptime`, `/help`, `/avatar`, `/roll`) and a
-dashboard page showing live status, recent command activity, and the
-guilds the bot is in, gated behind a single admin login set up on first
-boot (see [Authentication](#authentication)).
+Slash commands, grouped by kind:
+
+- **Utility**: `/status`, `/ping`, `/uptime`, `/help`, `/avatar`, `/roll`
+- **Fun**: `/coinflip`, `/8ball`, `/choose`, `/remindme`
+- **Info**: `/userinfo`, `/serverinfo`
+- **Moderation** (each gated behind the matching Discord permission — see
+  [Invite URL](#invite-url)): `/kick`, `/ban`, `/timeout`, `/purge`
+
+Individual commands can be disabled at runtime from the dashboard's
+Commands widget without a redeploy (see below) — useful if a moderation
+command needs to be turned off quickly.
+
+The dashboard shows live status, recent command activity (filterable by
+server), the guilds the bot is in, and per-command enable/disable toggles,
+gated behind a single admin login set up on first boot (see
+[Authentication](#authentication)).
 
 ## Naming note
 
@@ -25,14 +36,17 @@ bot/               discord.js v14 bot + internal Express API
   src/
     commands/      one file per slash command ({ data, execute } exports)
     commandHandler.js
+    commandConfig.js   persisted per-command enable/disable state (see Command toggles)
+    duration.js    shared "10m"/"2h"/"1d" parser (used by /remindme, /timeout)
     api.js         API routes, auth gating, serves the dashboard's static build in prod
     auth.js        persisted admin-password setup/verify (see Authentication)
     update.js      self-update feature (see Self-update)
     config.js
     index.js       entry point -- also registers slash commands globally on login
     deploy-commands.js   manual/CI override for the same global command sync
-data/              gitignored -- admin-credentials.json and the update-watcher's
-                   trigger file persist here (docker-compose.yml's `data` volume)
+data/              gitignored -- admin-credentials.json, command-config.json, and the
+                   update-watcher's trigger file persist here (docker-compose.yml's
+                   `data` volume)
 dashboard/         Astro + React, styled with Tailwind + Base UI
   src/
     components/App.tsx          root: AuthGate + navbar + the widget grid
@@ -40,7 +54,7 @@ dashboard/         Astro + React, styled with Tailwind + Base UI
     components/SetupForm.tsx, LoginForm.tsx
     components/ServerSelector.tsx   navbar server picker (Base UI Select)
     components/widgets/         StatusWidget, LatencyWidget, ActivityWidget,
-                                 ServersWidget, UpdateCard -- one file each
+                                 ServersWidget, CommandsWidget, UpdateCard -- one file each
     lib/auth.tsx        auth context (authFetch, credentials)
     lib/useBotStatus.ts  shared polling hook for /api/status
     lib/format.ts, lib/widgetStyles.ts
@@ -75,10 +89,25 @@ one server or fifty.
 ### Invite URL
 
 Under **OAuth2 → URL Generator**, select scopes `bot` and
-`applications.commands` (no special bot permissions are needed beyond
-sending messages/replying to interactions). Open the generated URL and
-invite the bot to as many of your own servers as you like — the same
-commands work in all of them with no extra setup.
+`applications.commands`. Under **Bot Permissions**, also select:
+
+- **Kick Members** — for `/kick`
+- **Ban Members** — for `/ban`
+- **Timeout Members** — for `/timeout`
+- **Manage Messages** — for `/purge`
+
+None of the other commands need any special permission beyond sending
+messages/replying to interactions. If you skip these, everything else
+still works — the moderation commands just reply with "I don't have
+permission to..." instead of a raw Discord API error when used. Open the
+generated URL and invite the bot to as many of your own servers as you
+like — the same commands work in all of them with no extra setup.
+
+Each moderation command is also restricted on the Discord side to members
+who already have the matching permission in that server (e.g. only
+someone with Kick Members can even see/use `/kick`) — inviting the bot
+with these permissions doesn't hand moderation powers to everyone, only
+to people who already had them.
 
 > Global command registration can take up to an hour to propagate to a
 > newly-added server the first time; subsequent restarts/updates re-sync
@@ -437,6 +466,24 @@ secret, and isn't itself part of what's persisted.
 `sessionStorage` (cleared when the tab closes) and attaches them as a Basic
 Auth header on every API request — not a real server-side session, just
 enough to avoid re-prompting on every poll.
+
+## Command toggles (dashboard)
+
+The dashboard's **Commands** widget lists every loaded slash command with
+an on/off switch. Flipping one calls `POST /api/commands/:name/toggle`
+(gated behind login like everything else), which persists the
+disabled/enabled set to `/data/command-config.json` (`bot/src/commandConfig.js`
+— same `/data` volume as the admin password, so it survives container
+recreation) and takes effect immediately.
+
+Disabling a command does **not** unregister it from Discord — it stays
+visible in the `/` picker, but running it replies "This command is
+currently disabled by an admin." instead of executing (checked in
+`bot/src/index.js`'s interaction handler, before the command's own code
+ever runs). This is deliberate: actually removing/re-adding a command from
+Discord's global command list can take up to an hour to propagate, which
+would make the toggle useless for something like quickly turning off
+`/purge` mid-incident.
 
 ## Self-update (dashboard)
 

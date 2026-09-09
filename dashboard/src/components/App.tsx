@@ -6,6 +6,7 @@ import LatencyWidget from './widgets/LatencyWidget';
 import ActivityWidget from './widgets/ActivityWidget';
 import ServersWidget from './widgets/ServersWidget';
 import UpdateCard from './widgets/UpdateCard';
+import CommandsWidget from './widgets/CommandsWidget';
 import { useAuth } from '../lib/auth';
 import { useBotStatus } from '../lib/useBotStatus';
 
@@ -61,6 +62,9 @@ function Dashboard() {
           </div>
           <div className="sm:col-span-2 lg:col-span-2 lg:row-span-2">
             <ServersWidget status={status} selectedGuildId={selectedGuildId} />
+          </div>
+          <div className="sm:col-span-2 lg:col-span-2 lg:row-span-2">
+            <CommandsWidget />
           </div>
         </div>
       )}
