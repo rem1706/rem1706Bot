@@ -64,5 +64,12 @@ ENV API_HOST=0.0.0.0
 COPY --from=bot-deploy /prod/bot ./bot
 COPY --from=build /app/dashboard/dist ./dashboard/dist
 
+# docker-cli + the compose plugin let the self-update feature (bot/src/update.js)
+# shell out to `docker compose pull`/`up -d` against the HOST's Docker daemon
+# via the socket mounted in docker-compose.yml. This is only safe because
+# those endpoints are gated behind ADMIN_PASSWORD (see api.js) -- do not wire
+# them up without that guard.
+RUN apk add --no-cache docker-cli docker-cli-compose
+
 EXPOSE 3001
 CMD ["node", "bot/src/index.js"]

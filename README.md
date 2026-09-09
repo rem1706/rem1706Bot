@@ -71,6 +71,8 @@ invite the bot to your server.
 | `GUILD_ID`       | for deploy-commands only | — | target guild for command registration |
 | `API_PORT`       | no       | `3001`      | internal Express API port              |
 | `API_HOST`       | no       | `127.0.0.1` | bind address (localhost by default)    |
+| `ADMIN_USER`     | no       | `admin`     | Basic Auth username for the dashboard's self-update feature |
+| `ADMIN_PASSWORD` | no       | — (unset)   | Basic Auth password for self-update. **Leave unset to disable that feature entirely** — see [Self-update](#self-update-dashboard) below before setting it |
 
 ### `dashboard/.env` (local dev — copy from `dashboard/.env.example`)
 
@@ -184,8 +186,8 @@ screen; exact field layout/wording can still vary by CasaOS version):
 | Web UI — path | `/` (default) |
 | Network | `bridge` (default) |
 | Port (+ Add) | container `3001` → host `4321` |
-| Volumes | none needed — the app is stateless |
-| Environment Variables (+ Add) | `DISCORD_TOKEN` = your bot token (**required**); `CLIENT_ID`, `GUILD_ID` = optional now, only needed for the one-time slash-command registration in step 3 below |
+| Volumes | none needed for normal use — see [Self-update](#self-update-dashboard) if you want that optional feature, which needs three specific mounts |
+| Environment Variables (+ Add) | `DISCORD_TOKEN` = your bot token (**required**); `CLIENT_ID`, `GUILD_ID` = optional now, only needed for the one-time slash-command registration in step 3 below; `ADMIN_PASSWORD` = leave blank unless enabling [Self-update](#self-update-dashboard) |
 | Container Name | `rem1706bot` |
 | Restart Policy | `unless-stopped` |
 | Privileges | off (default) |
@@ -381,6 +383,69 @@ Method B:
 docker compose down       # stops and removes the container
 docker rmi ghcr.io/rem1706/rem1706bot:latest   # optional: also remove the image
 ```
+
+## Self-update (dashboard)
+
+The dashboard has an **Update** card that can check for and apply new
+images without SSH — but it's opt-in and off by default, because of what it
+actually requires.
+
+### How it works
+
+`bot/src/update.js` shells out to `docker compose pull` / `docker compose
+up -d` against the deployment's own `docker-compose.yml`, running as a
+subprocess inside the bot's own container. For that to be possible, the
+container needs:
+
+- the host's Docker socket mounted in (`/var/run/docker.sock`) — this is
+  **root-equivalent access to the whole host**, not a narrow permission;
+  anything that can reach the socket can start/stop/inspect any container,
+  read any other container's environment variables (secrets included), and
+  more.
+- `docker-cli` + the compose plugin installed in the image (they are, in
+  the runtime stage, only for this).
+- the compose file's own directory mounted read-only (`/deploy`), so the
+  `docker compose` CLI inside the container can read the same file that
+  describes it.
+- if the image is private, the registry credentials it needs, mounted
+  read-only from the host's own `~/.docker/config.json`.
+
+All of that is real privilege escalation, on a dashboard that otherwise has
+**no authentication at all** (see the Known limitation below). That
+combination is why the two endpoints this powers (`/api/update/check`,
+`/api/update/apply`) are gated behind HTTP Basic Auth via `ADMIN_PASSWORD`,
+and **fail closed**: if `ADMIN_PASSWORD` is unset, they return `503`
+unconditionally rather than falling back to open access, and the
+dashboard's Update card doesn't render at all (it checks the unauthenticated
+`/api/update/enabled` first and hides itself if the feature isn't
+configured).
+
+### Enabling it
+
+In `docker-compose.yml`, set a real `ADMIN_PASSWORD` (Method B: edit the
+file directly; Method A: fill it in as a form field — see the field table
+above). The three extra volume mounts (`docker.sock`, `.:/deploy:ro`,
+`${HOME}/.docker/config.json:...:ro`) are already in the shipped compose
+file; `${HOME}` only resolves correctly when running via `docker compose`
+itself (Method B) — if you're filling in CasaOS's manual form (Method A),
+you'll need to type the actual resolved host path (e.g.
+`/home/youruser/.docker/config.json`) instead of the literal `${HOME}`
+text, since CasaOS's form doesn't do shell-style variable interpolation.
+
+Once set, the dashboard's Update card appears: enter the admin password,
+**Check for updates** (this actually runs `docker compose pull` and diffs
+the image digest before/after — cheap when nothing changed, since Docker
+only exchanges manifests, not layer data, for an unchanged image), then
+**Apply update** if one's available. Applying fires the update detached
+(so it survives this container being replaced mid-update) and responds
+immediately; the bot restarts within a few seconds.
+
+### If you'd rather not
+
+This is entirely optional. Leaving `ADMIN_PASSWORD` unset keeps the feature
+fully disabled (the volume mounts stay harmless/unused) and the documented
+`docker compose pull && docker compose up -d` over SSH (Method B, Step 4)
+remains the way to update — no socket access, no added attack surface.
 
 ## Known limitation / TODO
 

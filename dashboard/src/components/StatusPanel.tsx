@@ -89,18 +89,16 @@ export default function StatusPanel() {
 
   if (error || !status) {
     return (
-      <div className="panel">
-        <div className="card status-card offline">
-          <span className="dot" />
-          <strong>Offline</strong>
-          <p className="muted">Could not reach the bot's status API.</p>
-        </div>
+      <div className="card status-card offline">
+        <span className="dot" />
+        <strong>Offline</strong>
+        <p className="muted">Could not reach the bot's status API.</p>
       </div>
     );
   }
 
   return (
-    <div className="panel">
+    <>
       <div className={`card status-card ${status.online ? 'online' : 'offline'}`}>
         <span className="dot" />
         <strong>{status.online ? 'Online' : 'Offline'}</strong>
@@ -146,6 +144,6 @@ export default function StatusPanel() {
           </ul>
         )}
       </div>
-    </div>
+    </>
   );
 }

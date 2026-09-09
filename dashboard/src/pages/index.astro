@@ -1,5 +1,6 @@
 ---
 import StatusPanel from '../components/StatusPanel';
+import UpdateCard from '../components/UpdateCard';
 ---
 <!doctype html>
 <html lang="en">
@@ -7,7 +8,7 @@ import StatusPanel from '../components/StatusPanel';
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>rem1706Bot status</title>
-  <style>
+  <style is:global>
     :root {
       color-scheme: light dark;
       font-family: system-ui, sans-serif;
@@ -119,9 +120,48 @@ import StatusPanel from '../components/StatusPanel';
       font-size: 0.8rem;
       white-space: nowrap;
     }
+    .update-controls {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .update-controls input {
+      flex: 1;
+      min-width: 0;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.5rem 0.75rem;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    .card button {
+      background: var(--accent);
+      border: none;
+      border-radius: 8px;
+      padding: 0.5rem 0.9rem;
+      color: white;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .card button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    .update-result {
+      margin-top: 0.75rem;
+    }
+    .update-error {
+      color: var(--offline);
+      margin: 0.75rem 0 0;
+    }
   </style>
 </head>
 <body>
-  <StatusPanel client:load />
+  <div class="panel">
+    <StatusPanel client:load />
+    <UpdateCard client:load />
+  </div>
 </body>
 </html>

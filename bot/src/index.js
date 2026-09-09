@@ -38,7 +38,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   }
 });
 
-const app = createApp(client, state);
+const app = createApp(client, state, config);
 app.listen(config.API_PORT, config.API_HOST, () => {
   console.log(`[api] listening on http://${config.API_HOST}:${config.API_PORT}`);
 });
