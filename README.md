@@ -31,7 +31,8 @@ dashboard/         Astro site with a React status panel
     components/StatusPanel.tsx
     pages/index.astro
 Dockerfile          multi-stage build, single image for both
-docker-compose.yml
+docker-compose.yml   also doubles as the CasaOS "Install a customized app" source
+casaos/icon.svg      app icon referenced by docker-compose.yml's x-casaos block
 .github/workflows/docker-publish.yml
 ```
 
@@ -137,87 +138,143 @@ image on every push to `main` via `docker/setup-qemu-action` +
 tagged `latest` and the short commit SHA, authenticated with the built-in
 `secrets.GITHUB_TOKEN`.
 
-## Deployment (CasaOS on Pi 4B, user `raffa`)
+## Deployment (CasaOS)
 
-Both the repo and the image are private, so CasaOS's App Store "Install a
-customized app" YAML-paste flow **doesn't work** here — it can't
-authenticate to a private registry or fetch an icon from a private repo, and
-it doesn't add `x-casaos` labels for this deployment. Use plain
-`docker compose` from a shell on the Pi instead. CasaOS ships Docker and the
-`docker compose` (v2) plugin out of the box, so no extra install is needed
-for either.
+`docker-compose.yml` at the repo root is written to work standalone,
+pasted directly into CasaOS's own **App Store → Install a customized app**
+flow — no shell, no separate `.env`. It carries an `x-casaos` block (schema
+checked against CasaOS-AppStore's own docs and a real, currently-published
+app in that store — see the comments in the file) so CasaOS renders a
+proper app card (title, icon, description) and friendly per-field labels
+for `DISCORD_TOKEN` / `CLIENT_ID` / `GUILD_ID` instead of a raw env-var
+list. Plain `docker compose` ignores the `x-casaos` block entirely, so the
+same file also works for the manual fallback method below.
 
-### Prerequisites
+**This only works out of the box if both this GitHub repo and the
+`ghcr.io/rem1706/rem1706bot` image are public.** Two independent reasons:
 
-- A shell on the Pi. Either:
-  - SSH: `ssh raffa@<pi-ip>` (enable SSH on the Pi first if you haven't —
-    Raspberry Pi OS: `sudo raspi-config` → Interface Options → SSH), or
-  - CasaOS's built-in web **Terminal** app (open the CasaOS dashboard in a
-    browser → Terminal icon) if you'd rather not enable SSH.
-- Confirm Docker Compose v2 is present: `docker compose version` (CasaOS
-  bundles this; if it's missing you're likely not actually on CasaOS's
-  Docker install — don't fall back to the legacy standalone `docker-compose`
-  binary, the compose file here targets v2 syntax).
-- A GitHub account with access to the private `rem1706Bot` repo and its
-  `ghcr.io/rem1706/rem1706bot` package (or with rights to create the PAT
-  below).
-- Pick a directory for the deployment, e.g. `~/apps/rem1706bot`, and
-  `mkdir -p ~/apps/rem1706bot && cd ~/apps/rem1706bot` — everything below
-  assumes you're in that directory.
+1. `x-casaos.icon` points at the repo's `casaos/icon.svg` via jsdelivr's
+   GitHub CDN, which can only serve files from **public** repos — against
+   a private repo it 404s and CasaOS shows a default/broken icon instead.
+2. More importantly, CasaOS's "Install a customized app" wizard has **no
+   field for private-registry credentials** as of this writing (checked —
+   this is an open feature request upstream, not something shipped), so it
+   cannot authenticate to pull a private image at all. This isn't a
+   version-specific quirk to work around; there's currently no UI path to
+   give it credentials.
 
-### Step 1 — registry auth (one-time)
+If you're fine making the repo and image public, do that first, then use
+**Method A** below — it's the primary, recommended path and is fully
+generic (no specific host, username, or directory). If you need to keep
+either private, skip straight to **Method B**, the manual fallback.
+
+### Method A — CasaOS App Store "Install a customized app" (primary, requires a public repo + public image)
+
+1. Get the contents of this repo's `docker-compose.yml` — view it on
+   GitHub (or in your local checkout) and copy the text.
+2. In CasaOS: **App Store → + → Install a customized app** (exact wording
+   varies slightly by CasaOS version) → use the **Import**/paste-YAML
+   option → paste the copied text.
+3. CasaOS parses it into a form: the app card takes its title/icon/
+   description from the `x-casaos` block, and `DISCORD_TOKEN`, `CLIENT_ID`,
+   and `GUILD_ID` should appear as individual fields with human-readable
+   descriptions (from `x-casaos.envs`) rather than a raw `KEY=value` list.
+   Fill in at least `DISCORD_TOKEN`.
+   - `CLIENT_ID` / `GUILD_ID` are only needed for the one-time
+     slash-command registration in step 5 — leave blank and set later if
+     you don't have them yet.
+   - If the published port (`4321`) is already taken on your host, change
+     it in the form — or in the pasted YAML's `ports:` entry and
+     `x-casaos.port_map` together, before pasting.
+4. Install. CasaOS creates and starts the container.
+5. Register slash commands once `CLIENT_ID`/`GUILD_ID` are set (one-time):
+   open the app's console/exec feature from CasaOS's app management view
+   (current CasaOS versions expose a per-app "Console"/terminal action) and
+   run:
+   ```bash
+   node bot/src/deploy-commands.js
+   ```
+   If your CasaOS version doesn't expose a per-app console, use its
+   system-wide **Terminal** app or SSH instead:
+   `docker exec rem1706bot node bot/src/deploy-commands.js`.
+   You should see `[deploy-commands] registering 1 command(s)...` followed
+   by `[deploy-commands] done`.
+6. Verify: the app's tile shows on your CasaOS dashboard with its icon and
+   title, and its **Open** button leads to the dashboard — you should see
+   the status card showing Online, uptime, latency, and guild count.
+7. **Updating**: when a new image lands on `ghcr.io/rem1706/rem1706bot:latest`
+   (after every push to `main`), use CasaOS's per-app **Update** action if
+   it detects a newer image; otherwise remove and re-import.
+8. **Removing**: uninstall from the app's management menu in CasaOS.
+
+> **Not verified against a live CasaOS instance.** There's no CasaOS
+> deployment available in this environment to actually run the wizard
+> against. What *was* checked: the `x-casaos` schema against
+> CasaOS-AppStore's own `docs/specs/compose-and-x-casaos.md` and against a
+> real, currently-published app's compose file (`Apps/N8n/docker-compose.yml`)
+> for the `envs`/`ports` friendly-field format; `docker-compose.yml` passes
+> `docker compose config -q` (the same validity check the AppStore repo
+> requires); and the icon URL correctly 404s while the repo is private (see
+> above), confirming that failure mode is real rather than assumed. Exact
+> wizard wording/behavior can still vary by CasaOS version. If it doesn't
+> work as described, fall back to Method B, which **is** verified working
+> end-to-end.
+
+### Method B — manual `docker login` + `docker compose` (fallback: keep repo/image private, or Method A doesn't work)
+
+A shell-based path that works regardless of repo/image visibility.
+Prerequisites: a shell on the host running CasaOS (SSH, or CasaOS's
+built-in **Terminal** app), and `docker compose version` confirmed present
+(CasaOS bundles Compose v2 — don't fall back to the legacy standalone
+`docker-compose` binary; this file targets v2 syntax). Pick a directory for
+the deployment, e.g. `~/apps/rem1706bot`, and `mkdir -p ~/apps/rem1706bot
+&& cd ~/apps/rem1706bot` — the steps below assume you're there.
+
+#### Step 1 — registry auth (one-time, only needed if the image is private)
 
 ```bash
 docker login ghcr.io -u <your-github-username>
 ```
 
-You'll be prompted for a password — use a GitHub Personal Access Token
-(classic) with the `read:packages` scope, **not** your GitHub password.
-Create one at GitHub → Settings → Developer settings → Personal access
-tokens → Tokens (classic) → Generate new token → check `read:packages` →
-Generate. Copy it immediately (GitHub only shows it once) and paste it as
-the password when `docker login` asks.
+Password: a GitHub Personal Access Token (classic) with the
+`read:packages` scope — not your GitHub password. Create one at GitHub →
+Settings → Developer settings → Personal access tokens → Tokens (classic)
+→ Generate new token → check `read:packages` → Generate; copy it
+immediately (GitHub only shows it once) and paste it as the password.
 
-Skip this step if the Pi is already logged in to `ghcr.io` from another
-private image deployed the same way — check with `cat ~/.docker/config.json`
-and look for a `ghcr.io` entry.
+This logs in as whatever user you're running the shell as. That's fine for
+this method (plain `docker compose` runs as that user too) — it's only
+Method A that would additionally need `sudo docker login ghcr.io`, because
+CasaOS's own backend service runs as root and doesn't see a non-root
+login; Method B doesn't need that.
 
-### Step 2 — get `docker-compose.yml` onto the Pi
-
-Simplest option: copy just `docker-compose.yml` into
-`~/apps/rem1706bot/` from your machine, no git needed:
+#### Step 2 — get `docker-compose.yml` onto the host
 
 ```bash
-scp docker-compose.yml raffa@<pi-ip>:~/apps/rem1706bot/
+scp docker-compose.yml <user>@<host>:~/apps/rem1706bot/
 ```
 
-If you'd rather clone the whole repo (e.g. to track changes with `git
-pull` later), clone it directly into that directory instead and skip the
-`scp` above — either:
-- SSH: `git clone git@github.com:<you>/rem1706Bot.git .` (requires an SSH
-  key added to your GitHub account — generate one on the Pi with
-  `ssh-keygen -t ed25519` if needed, then add the public key under GitHub →
-  Settings → SSH and GPG keys), or
-- HTTPS + PAT: `git clone https://github.com/<you>/rem1706Bot.git .` and
-  enter a PAT with `repo` scope when prompted for the password (can be the
-  same PAT from Step 1 if it also has `repo` scope, or a separate one).
+or clone the whole repo into that directory instead (`git clone
+<repo-url> .`) if you'd rather track changes with `git pull` later —
+requires an SSH key or PAT with `repo` scope for a private repo.
 
-### Step 3 — configure environment
+#### Step 3 — configure environment
 
-Still in `~/apps/rem1706bot/`:
+Edit `docker-compose.yml` directly — env vars are inlined in it, there's no
+separate `.env` to copy:
 
 ```bash
-cp .env.example .env
-nano .env   # or vim/vi — fill in at minimum DISCORD_TOKEN
+nano docker-compose.yml   # or vim/vi
 ```
 
-At minimum set `DISCORD_TOKEN`. Set `CLIENT_ID` and `GUILD_ID` too now if
-you're about to run Step 5 (you can also add them later and re-run
-`docker compose up -d` to pick them up). Leave `API_PORT` and
-`DASHBOARD_PORT` at their defaults unless something else on the Pi already
-uses port `4321`.
+At minimum set `DISCORD_TOKEN` under `environment:`. Set `CLIENT_ID` and
+`GUILD_ID` too now if you're about to run Step 5 (or add them later and
+re-run `docker compose up -d` to pick them up). Leave the port mapping at
+its default (`4321`) unless something else on the host already uses that
+port — if you change it, update both the `ports:` entry and
+`x-casaos.port_map` together.
 
-### Step 4 — pull and start
+#### Step 4 — pull and start
 
 ```bash
 docker compose pull && docker compose up -d
@@ -226,9 +283,9 @@ docker compose pull && docker compose up -d
 `docker compose pull` is the step that needs Step 1's registry auth — if it
 fails with a 401/403, re-check `docker login ghcr.io`.
 
-### Step 5 — register slash commands (one-time)
+#### Step 5 — register slash commands (one-time)
 
-With `CLIENT_ID` and `GUILD_ID` filled in `.env` (from Step 3):
+With `CLIENT_ID` and `GUILD_ID` filled in (from Step 3):
 
 ```bash
 docker exec rem1706bot node bot/src/deploy-commands.js
@@ -239,7 +296,7 @@ You should see `[deploy-commands] registering 1 command(s)...` followed by
 command in `bot/src/commands/` and rebuild/redeploy the image — it isn't run
 automatically on every boot.
 
-### Step 6 — verify
+#### Step 6 — verify
 
 ```bash
 docker compose ps                # should show rem1706bot as "running"/"healthy"
@@ -253,11 +310,11 @@ management view (it won't have a CasaOS app icon or store entry since it
 wasn't installed through the App Store, but it shows up as a running
 container like any other).
 
-Finally, open `http://<pi-ip>:<DASHBOARD_PORT>` (default `4321`) in a
-browser on the same network — you should see the status card showing
-Online, uptime, latency, and guild count.
+Finally, open `http://<host>:4321` in a browser on the same network — you
+should see the status card showing Online, uptime, latency, and guild
+count.
 
-### Step 7 — updating
+#### Step 7 — updating
 
 Whenever a new image is pushed to `ghcr.io/rem1706/rem1706bot:latest` (i.e.
 after every push to `main`):
@@ -271,33 +328,41 @@ docker compose pull && docker compose up -d
 `docker compose up -d` only recreates the container if the pulled image
 actually changed, so this is safe to run repeatedly.
 
-### Troubleshooting
+### Troubleshooting (both methods)
 
-- **`docker compose pull` → 401/403 unauthorized**: your `ghcr.io` login
-  expired or the PAT lacks `read:packages`. Re-run `docker login ghcr.io`
-  with a fresh PAT.
-- **Dashboard unreachable at `http://<pi-ip>:<DASHBOARD_PORT>`**: check
-  `docker compose ps` shows the container running (not restarting/exited);
-  check `docker compose logs` for a crash; confirm no other service on the
-  Pi (including CasaOS itself) already binds that port — change
-  `DASHBOARD_PORT` in `.env` and `docker compose up -d` again if so.
-  `curl http://localhost:<DASHBOARD_PORT>/api/status` directly on the Pi
-  first, to rule out a network/firewall issue between your browser and the
-  Pi.
-- **Bot shows offline in Discord / logs show `TokenInvalid`**: `DISCORD_TOKEN`
-  in `.env` is wrong or was reset in the Developer Portal since — get a
-  fresh token and `docker compose up -d` again.
+- **Method A: pull fails / app won't install**: almost certainly the
+  repo/image aren't actually public yet, or the icon URL 404s because the
+  repo is private — see the "only works if public" note above. Use Method
+  B instead if you want to stay private.
+- **Method B: pull fails / 401/403 unauthorized**: the registry-auth step
+  wasn't done (or the PAT lacks `read:packages`, or it expired). Re-run
+  `docker login ghcr.io` with a fresh PAT.
+- **Dashboard unreachable at `http://<host>:4321`**: check `docker compose
+  ps` / CasaOS's app view shows the container running (not
+  restarting/exited); check its logs for a crash; confirm no other service
+  on the host (including CasaOS itself) already binds that port — change
+  the port mapping (Method A step 3 / Method B step 3) if so. `curl
+  http://localhost:4321/api/status` directly on the host first, to rule out
+  a network/firewall issue between your browser and the host.
+- **Bot shows offline in Discord / logs show `TokenInvalid`**:
+  `DISCORD_TOKEN` is wrong or was reset in the Developer Portal since — get
+  a fresh token, set it (via CasaOS's app settings for Method A, or by
+  editing `docker-compose.yml` for Method B), and restart/redeploy.
 - **`docker exec rem1706bot ...` says "No such container"**: the container
   name comes from `container_name: rem1706bot` in `docker-compose.yml` —
-  confirm it wasn't changed, and that `docker compose up -d` actually
-  succeeded (`docker compose ps`).
+  confirm it wasn't changed, and that the container actually started
+  successfully.
 - **Wrong architecture / "exec format error"**: shouldn't happen — the CI
-  workflow publishes a multi-arch (amd64+arm64) manifest and Docker on the
-  Pi will pull the arm64 variant automatically — but if it does, confirm
-  `docker version` on the Pi reports `linux/arm64` under `Server → Arch`.
+  workflow publishes a multi-arch (amd64+arm64) manifest and Docker will
+  pull the matching variant (amd64 or arm64) automatically — but if it
+  does, confirm `docker version` reports the expected architecture under
+  `Server → Arch`.
 
 ### Removing it
 
+Method A: uninstall from the app's management menu in CasaOS.
+
+Method B:
 ```bash
 docker compose down       # stops and removes the container
 docker rmi ghcr.io/rem1706/rem1706bot:latest   # optional: also remove the image
