@@ -7,12 +7,20 @@ function createApp(client, state) {
   const app = express();
 
   app.get('/api/status', (req, res) => {
+    const guilds = client.guilds.cache.map((guild) => ({
+      id: guild.id,
+      name: guild.name,
+      memberCount: guild.memberCount,
+    }));
+
     res.json({
       online: client.isReady(),
       uptimeSeconds: process.uptime(),
       latencyMs: client.ws.ping,
-      guildCount: client.guilds.cache.size,
-      lastCommand: state.lastCommand,
+      guildCount: guilds.length,
+      guilds,
+      lastCommand: state.commandHistory[0] ?? null,
+      commandHistory: state.commandHistory,
     });
   });
 

@@ -6,7 +6,8 @@ const { createApp } = require('./api');
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.commands = loadCommands();
 
-const state = { lastCommand: null };
+const MAX_COMMAND_HISTORY = 20;
+const state = { commandHistory: [] };
 
 client.once(Events.ClientReady, (readyClient) => {
   console.log(`[bot] logged in as ${readyClient.user.tag}`);
@@ -20,11 +21,12 @@ client.on(Events.InteractionCreate, async (interaction) => {
 
   try {
     await command.execute(interaction);
-    state.lastCommand = {
+    state.commandHistory.unshift({
       name: interaction.commandName,
       user: interaction.user.tag,
       at: new Date().toISOString(),
-    };
+    });
+    state.commandHistory.length = Math.min(state.commandHistory.length, MAX_COMMAND_HISTORY);
   } catch (err) {
     console.error(`[commands] error running ${interaction.commandName}:`, err);
     const payload = { content: 'There was an error running that command.', ephemeral: true };

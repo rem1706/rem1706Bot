@@ -5,8 +5,10 @@ A private Discord bot (discord.js v14) with a small companion status dashboard
 self-hosted CasaOS instance on a Raspberry Pi 4B. Both the GitHub repo and
 the built image are private.
 
-Scope is intentionally minimal: one slash command (`/status`) and a
-dashboard page that shows its result. No other commands, no auth.
+Scope is intentionally minimal: a handful of slash commands
+(`/status`, `/ping`, `/uptime`, `/help`, `/avatar`, `/roll`) and a
+dashboard page showing live status, recent command activity, and the
+guilds the bot is in. No auth on the dashboard.
 
 ## Naming note
 
@@ -216,7 +218,7 @@ port (`3001`) always stays the same.
    If your CasaOS version doesn't expose a per-app console, use its
    system-wide **Terminal** app or SSH instead:
    `docker exec rem1706bot node bot/src/deploy-commands.js`.
-   You should see `[deploy-commands] registering 1 command(s)...` followed
+   You should see `[deploy-commands] registering 6 command(s)...` followed
    by `[deploy-commands] done`.
 4. **Updating**: when a new image lands on `ghcr.io/rem1706/rem1706bot:latest`
    (after every push to `main`), use CasaOS's per-app **Update** action if
@@ -303,7 +305,7 @@ With `CLIENT_ID` and `GUILD_ID` filled in (from Step 3):
 docker exec rem1706bot node bot/src/deploy-commands.js
 ```
 
-You should see `[deploy-commands] registering 1 command(s)...` followed by
+You should see `[deploy-commands] registering 6 command(s)...` followed by
 `[deploy-commands] done`. Re-run this any time you add or change a slash
 command in `bot/src/commands/` and rebuild/redeploy the image — it isn't run
 automatically on every boot.
