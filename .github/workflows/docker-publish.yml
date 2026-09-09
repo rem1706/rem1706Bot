@@ -10,6 +10,10 @@ env:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    # Default job timeout is 360 minutes; a regression that hangs the build
+    # (e.g. native-binary install running under QEMU emulation) previously
+    # burned the full 6 hours before being cancelled. Fail fast instead.
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
