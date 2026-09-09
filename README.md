@@ -140,54 +140,73 @@ tagged `latest` and the short commit SHA, authenticated with the built-in
 
 ## Deployment (CasaOS)
 
-`docker-compose.yml` at the repo root is written to work standalone,
-pasted directly into CasaOS's own **App Store → Install a customized app**
-flow — no shell, no separate `.env`. It carries an `x-casaos` block (schema
-checked against CasaOS-AppStore's own docs and a real, currently-published
-app in that store — see the comments in the file) so CasaOS renders a
-proper app card (title, icon, description) and friendly per-field labels
-for `DISCORD_TOKEN` / `CLIENT_ID` / `GUILD_ID` instead of a raw env-var
-list. Plain `docker compose` ignores the `x-casaos` block entirely, so the
-same file also works for the manual fallback method below.
+**CasaOS's "Install a customized app" screen is a manual field-by-field
+form, not a paste-a-full-YAML importer** — confirmed against a real install
+screen on a live CasaOS instance. There's no "paste `docker-compose.yml`"
+step; you fill in Docker Image, Tag, Title, Icon URL, Web UI, Port,
+Environment Variables etc. one at a time, each with its own "+ Add" for
+list fields (Port / Volumes / Environment Variables / Devices / Container
+Command). `docker-compose.yml`'s `x-casaos` block (see the file) follows
+CasaOS-AppStore's own documented schema and is harmless to keep — plain
+`docker compose` ignores it, and it's what an actual App Store submission
+would use — but it is **not** read by this manual form, so don't expect it
+to pre-fill anything.
 
 **This only works out of the box if both this GitHub repo and the
-`ghcr.io/rem1706/rem1706bot` image are public.** Two independent reasons:
-
-1. `x-casaos.icon` points at the repo's `casaos/icon.svg` via jsdelivr's
-   GitHub CDN, which can only serve files from **public** repos — against
-   a private repo it 404s and CasaOS shows a default/broken icon instead.
-2. More importantly, CasaOS's "Install a customized app" wizard has **no
-   field for private-registry credentials** as of this writing (checked —
-   this is an open feature request upstream, not something shipped), so it
-   cannot authenticate to pull a private image at all. This isn't a
-   version-specific quirk to work around; there's currently no UI path to
-   give it credentials.
-
-If you're fine making the repo and image public, do that first, then use
-**Method A** below — it's the primary, recommended path and is fully
-generic (no specific host, username, or directory). If you need to keep
-either private, skip straight to **Method B**, the manual fallback.
+`ghcr.io/rem1706/rem1706bot` image are public** — CasaOS's "Install a
+customized app" form has **no field for private-registry credentials** as
+of this writing (checked — this is an open feature request upstream, not
+something shipped), so it cannot authenticate to pull a private image at
+all. If you're fine making the repo and image public, use **Method A**
+below — it's the primary, recommended path and is fully generic (no
+specific host, username, or directory). If you need to keep either
+private, skip straight to **Method B**, the manual `docker compose`
+fallback (which has no such restriction, since you authenticate yourself
+with `docker login` there).
 
 ### Method A — CasaOS App Store "Install a customized app" (primary, requires a public repo + public image)
 
-1. Get the contents of this repo's `docker-compose.yml` — view it on
-   GitHub (or in your local checkout) and copy the text.
-2. In CasaOS: **App Store → + → Install a customized app** (exact wording
-   varies slightly by CasaOS version) → use the **Import**/paste-YAML
-   option → paste the copied text.
-3. CasaOS parses it into a form: the app card takes its title/icon/
-   description from the `x-casaos` block, and `DISCORD_TOKEN`, `CLIENT_ID`,
-   and `GUILD_ID` should appear as individual fields with human-readable
-   descriptions (from `x-casaos.envs`) rather than a raw `KEY=value` list.
-   Fill in at least `DISCORD_TOKEN`.
-   - `CLIENT_ID` / `GUILD_ID` are only needed for the one-time
-     slash-command registration in step 5 — leave blank and set later if
-     you don't have them yet.
-   - If the published port (`4321`) is already taken on your host, change
-     it in the form — or in the pasted YAML's `ports:` entry and
-     `x-casaos.port_map` together, before pasting.
-4. Install. CasaOS creates and starts the container.
-5. Register slash commands once `CLIENT_ID`/`GUILD_ID` are set (one-time):
+In CasaOS: **App Store → + → Install a customized app**. Fill in the form
+with these values (verified field-by-field against a real CasaOS install
+screen; exact field layout/wording can still vary by CasaOS version):
+
+| Field | Value |
+|---|---|
+| Docker Image | `ghcr.io/rem1706/rem1706bot` |
+| Tag | `latest` |
+| Title | `rem1706Bot` |
+| Icon URL | see note below |
+| Web UI — protocol | `http://` |
+| Web UI — host | leave blank (CasaOS substitutes the actual host address) |
+| Web UI — port | `4321` (must match the host-side port you map below) |
+| Web UI — path | `/` (default) |
+| Network | `bridge` (default) |
+| Port (+ Add) | container `3001` → host `4321` |
+| Volumes | none needed — the app is stateless |
+| Environment Variables (+ Add) | `DISCORD_TOKEN` = your bot token (**required**); `CLIENT_ID`, `GUILD_ID` = optional now, only needed for the one-time slash-command registration in step 3 below |
+| Container Name | `rem1706bot` |
+| Restart Policy | `unless-stopped` |
+| Privileges | off (default) |
+| Memory Limit / CPU Shares / everything else | leave at default unless your host is resource-constrained |
+
+**Icon URL**: CasaOS may suggest a default guess like
+`https://icon.casaos.io/main/all/rem1706bot.png` (its own icon catalog,
+looked up by app name) — confirmed this 404s, since this app isn't in that
+catalog. Once the repo is public, use
+`https://cdn.jsdelivr.net/gh/rem1706/rem1706Bot@main/casaos/icon.svg`
+(the icon committed at `casaos/icon.svg`) instead; otherwise leave the
+field as-is and CasaOS will just show a generic/broken icon.
+
+If port `4321` is already taken on your host, pick a different host port
+in both the Port mapping and the Web UI port field — the container-side
+port (`3001`) always stays the same.
+
+1. Fill in the form per the table above and click **Install**. CasaOS
+   creates and starts the container.
+2. Verify: the app's tile shows on your CasaOS dashboard, and its **Open**
+   button leads to the dashboard — you should see the status card showing
+   Online, uptime, latency, and guild count.
+3. Register slash commands once `CLIENT_ID`/`GUILD_ID` are set (one-time):
    open the app's console/exec feature from CasaOS's app management view
    (current CasaOS versions expose a per-app "Console"/terminal action) and
    run:
@@ -199,25 +218,18 @@ either private, skip straight to **Method B**, the manual fallback.
    `docker exec rem1706bot node bot/src/deploy-commands.js`.
    You should see `[deploy-commands] registering 1 command(s)...` followed
    by `[deploy-commands] done`.
-6. Verify: the app's tile shows on your CasaOS dashboard with its icon and
-   title, and its **Open** button leads to the dashboard — you should see
-   the status card showing Online, uptime, latency, and guild count.
-7. **Updating**: when a new image lands on `ghcr.io/rem1706/rem1706bot:latest`
+4. **Updating**: when a new image lands on `ghcr.io/rem1706/rem1706bot:latest`
    (after every push to `main`), use CasaOS's per-app **Update** action if
-   it detects a newer image; otherwise remove and re-import.
-8. **Removing**: uninstall from the app's management menu in CasaOS.
+   it detects a newer image; otherwise remove and reinstall.
+5. **Removing**: uninstall from the app's management menu in CasaOS.
 
-> **Not verified against a live CasaOS instance.** There's no CasaOS
-> deployment available in this environment to actually run the wizard
-> against. What *was* checked: the `x-casaos` schema against
-> CasaOS-AppStore's own `docs/specs/compose-and-x-casaos.md` and against a
-> real, currently-published app's compose file (`Apps/N8n/docker-compose.yml`)
-> for the `envs`/`ports` friendly-field format; `docker-compose.yml` passes
-> `docker compose config -q` (the same validity check the AppStore repo
-> requires); and the icon URL correctly 404s while the repo is private (see
-> above), confirming that failure mode is real rather than assumed. Exact
-> wizard wording/behavior can still vary by CasaOS version. If it doesn't
-> work as described, fall back to Method B, which **is** verified working
+> The field values above are verified against a real CasaOS "Install a
+> customized app" screen. What's *not* verified end-to-end in this
+> environment: actually clicking Install and confirming the container
+> comes up healthy (no CasaOS deployment available here to do that against
+> — and the repo/image are still private right now regardless, so this
+> path won't even get that far until that changes). If something doesn't
+> match what you see, fall back to Method B, which **is** verified working
 > end-to-end.
 
 ### Method B — manual `docker login` + `docker compose` (fallback: keep repo/image private, or Method A doesn't work)
