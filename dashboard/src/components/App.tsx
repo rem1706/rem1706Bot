@@ -64,7 +64,10 @@ function Dashboard() {
             <ServersWidget status={status} selectedGuildId={selectedGuildId} />
           </div>
           <div className="sm:col-span-2 lg:col-span-2 lg:row-span-2">
-            <CommandsWidget />
+            <CommandsWidget
+              selectedGuildId={selectedGuildId}
+              selectedGuildName={status.guilds.find((g) => g.id === selectedGuildId)?.name ?? null}
+            />
           </div>
         </div>
       )}

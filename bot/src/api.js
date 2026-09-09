@@ -89,9 +89,14 @@ function createApp(client, state, config) {
     });
   });
 
+  // Toggles are per-server -- ?guildId= selects which server's state to
+  // read. Without one, every command reports enabled (matches
+  // commandConfig.isEnabled's "no guild -> always enabled" DM behavior)
+  // rather than mixing states from different servers into one list.
   app.get('/api/commands', requireAuthMw, (req, res) => {
+    const guildId = typeof req.query.guildId === 'string' ? req.query.guildId : null;
     const descriptions = new Map([...client.commands.values()].map((c) => [c.data.name, c.data.description]));
-    const states = commandConfig.listStates(descriptions.keys());
+    const states = commandConfig.listStates(descriptions.keys(), guildId);
     res.json(states.map((state) => ({ ...state, description: descriptions.get(state.name) ?? '' })));
   });
 
@@ -100,12 +105,15 @@ function createApp(client, state, config) {
     if (!client.commands.has(name)) {
       return res.status(404).json({ error: 'unknown command' });
     }
-    const { enabled } = req.body || {};
+    const { enabled, guildId } = req.body || {};
     if (typeof enabled !== 'boolean') {
       return res.status(400).json({ error: 'enabled must be a boolean' });
     }
-    commandConfig.setEnabled(name, enabled);
-    res.json({ name, enabled });
+    if (typeof guildId !== 'string' || !client.guilds.cache.has(guildId)) {
+      return res.status(400).json({ error: 'guildId must reference a server the bot is in' });
+    }
+    commandConfig.setEnabled(name, guildId, enabled);
+    res.json({ name, guildId, enabled });
   });
 
   app.get('/api/update/enabled', requireAuthMw, (req, res) => {

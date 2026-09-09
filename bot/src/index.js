@@ -48,7 +48,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
   const command = client.commands.get(interaction.commandName);
   if (!command) return;
 
-  if (!commandConfig.isEnabled(interaction.commandName)) {
+  if (!commandConfig.isEnabled(interaction.commandName, interaction.guildId)) {
     await interaction.reply({ content: 'This command is currently disabled by an admin.', ephemeral: true });
     return;
   }

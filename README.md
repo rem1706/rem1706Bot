@@ -13,9 +13,10 @@ Slash commands, grouped by kind:
 - **Moderation** (each gated behind the matching Discord permission — see
   [Invite URL](#invite-url)): `/kick`, `/ban`, `/timeout`, `/purge`
 
-Individual commands can be disabled at runtime from the dashboard's
-Commands widget without a redeploy (see below) — useful if a moderation
-command needs to be turned off quickly.
+Individual commands can be disabled per-server at runtime from the
+dashboard's Commands widget without a redeploy (see below) — useful if a
+moderation command needs to be turned off quickly in one server without
+affecting the others.
 
 The dashboard shows live status, recent command activity (filterable by
 server), the guilds the bot is in, and per-command enable/disable toggles,
@@ -469,12 +470,15 @@ enough to avoid re-prompting on every poll.
 
 ## Command toggles (dashboard)
 
-The dashboard's **Commands** widget lists every loaded slash command with
-an on/off switch. Flipping one calls `POST /api/commands/:name/toggle`
-(gated behind login like everything else), which persists the
-disabled/enabled set to `/data/command-config.json` (`bot/src/commandConfig.js`
-— same `/data` volume as the admin password, so it survives container
-recreation) and takes effect immediately.
+Toggles are **per server** — pick a server with the navbar's server
+selector first; the Commands widget prompts for one if none is selected.
+Flipping a switch calls `POST /api/commands/:name/toggle` with the
+selected `guildId` (gated behind login like everything else), which
+persists the disabled/enabled set to `/data/command-config.json`
+(`bot/src/commandConfig.js` — same `/data` volume as the admin password,
+so it survives container recreation) and takes effect immediately, only
+in that server. Commands run in a DM aren't affected by any server's
+toggle state (moderation commands are unusable in DMs anyway).
 
 Disabling a command does **not** unregister it from Discord — it stays
 visible in the `/` picker, but running it replies "This command is

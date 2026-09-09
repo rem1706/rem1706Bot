@@ -10,26 +10,46 @@ interface CommandState {
   enabled: boolean;
 }
 
-export default function CommandsWidget() {
+interface Props {
+  selectedGuildId: string | null;
+  selectedGuildName: string | null;
+}
+
+// Matches the Base UI switch demo: a flex root with padding (not absolute
+// positioning), where the thumb's own `translate` does the sliding, and
+// checked state flips ink/paper (root bg + thumb color swap) rather than
+// changing to a third accent color.
+const switchRootClass =
+  'box-border flex h-5 w-9 shrink-0 items-center border border-border bg-paper p-0.5 transition-colors data-[checked]:bg-ink disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border';
+const switchThumbClass =
+  'block h-3.5 w-3.5 bg-ink transition-all duration-150 ease-in-out data-[checked]:translate-x-4 data-[checked]:bg-paper';
+
+export default function CommandsWidget({ selectedGuildId, selectedGuildName }: Props) {
   const { authFetch } = useAuth();
   const [commands, setCommands] = useState<CommandState[] | null>(null);
   const [pending, setPending] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    authFetch('/api/commands')
+    if (!selectedGuildId) {
+      setCommands(null);
+      return;
+    }
+    setCommands(null);
+    authFetch(`/api/commands?guildId=${encodeURIComponent(selectedGuildId)}`)
       .then((res) => res.json())
       .then((data: CommandState[]) => setCommands(data.sort((a, b) => a.name.localeCompare(b.name))))
       .catch(() => setCommands([]));
-  }, []);
+  }, [selectedGuildId]);
 
   async function handleToggle(name: string, enabled: boolean) {
+    if (!selectedGuildId) return;
     setCommands((prev) => prev?.map((c) => (c.name === name ? { ...c, enabled } : c)) ?? prev);
     setPending((prev) => new Set(prev).add(name));
     try {
       const res = await authFetch(`/api/commands/${name}/toggle`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled }),
+        body: JSON.stringify({ enabled, guildId: selectedGuildId }),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
     } catch {
@@ -46,8 +66,10 @@ export default function CommandsWidget() {
 
   return (
     <div className={widgetClass}>
-      <h2 className={widgetTitleClass}>Commands</h2>
-      {!commands ? (
+      <h2 className={widgetTitleClass}>Commands{selectedGuildName ? ` — ${selectedGuildName}` : ''}</h2>
+      {!selectedGuildId ? (
+        <p className="text-sm text-ink-muted">Pick a server above to manage its commands.</p>
+      ) : !commands ? (
         <p className="text-sm text-ink-muted">Loading…</p>
       ) : commands.length === 0 ? (
         <p className="text-sm text-ink-muted">No commands loaded.</p>
@@ -69,9 +91,9 @@ export default function CommandsWidget() {
                       checked={command.enabled}
                       disabled={pending.has(command.name)}
                       onCheckedChange={(checked) => handleToggle(command.name, checked)}
-                      className="relative h-5 w-9 shrink-0 border border-border bg-paper transition-colors data-[checked]:bg-ink disabled:opacity-50"
+                      className={switchRootClass}
                     >
-                      <Switch.Thumb className="block h-3.5 w-3.5 translate-x-0.5 bg-border transition-transform data-[checked]:translate-x-[18px] data-[checked]:bg-paper" />
+                      <Switch.Thumb className={switchThumbClass} />
                     </Switch.Root>
                   </li>
                 ))}
