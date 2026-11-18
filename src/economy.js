@@ -17,6 +17,19 @@ const TIMEZONE = 'Europe/Zurich'; // when the daily /job limit resets
 const XP_PER_LEVEL = 10; // one XP per shift
 const MAX_JOB_LEVEL = 10;
 
+const JOB_TITLES = [
+  'Intern',
+  'Dishwasher',
+  'Cashier',
+  'Delivery Driver',
+  'Barista',
+  'Mechanic',
+  'Electrician',
+  'Developer',
+  'Manager',
+  'CEO',
+];
+
 const jobLevel = (xp) => Math.min(MAX_JOB_LEVEL, 1 + Math.floor((xp ?? 0) / XP_PER_LEVEL));
 
 fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
@@ -33,20 +46,31 @@ db.exec(`
 // Added after the first release: databases created before /job existed
 // don't have this column yet.
 const columns = db.prepare('PRAGMA table_info(wallets)').all().map((c) => c.name);
-for (const [name, type] of [['last_job', 'INTEGER'], ['job_day', 'TEXT'], ['jobs_today', 'INTEGER'], ['job_xp', 'INTEGER']]) {
+for (const [name, type] of [['last_job', 'INTEGER'], ['job_day', 'TEXT'], ['jobs_today', 'INTEGER'], ['job_xp', 'INTEGER'], ['gamble_won', 'INTEGER'], ['gamble_lost', 'INTEGER'], ['accident_lost', 'INTEGER']]) {
   if (!columns.includes(name)) db.exec(`ALTER TABLE wallets ADD COLUMN ${name} ${type}`);
 }
 
 const stmts = {
   ensure: db.prepare('INSERT OR IGNORE INTO wallets (guild_id, user_id, balance) VALUES (?, ?, ?)'),
-  get: db.prepare('SELECT balance, last_daily, last_job, job_day, jobs_today, job_xp FROM wallets WHERE guild_id = ? AND user_id = ?'),
+  get: db.prepare('SELECT balance, last_daily, last_job, job_day, jobs_today, job_xp, gamble_won, gamble_lost, accident_lost FROM wallets WHERE guild_id = ? AND user_id = ?'),
   add: db.prepare('UPDATE wallets SET balance = balance + ? WHERE guild_id = ? AND user_id = ?'),
   // Only succeeds if the wallet can cover it, so a balance can never go negative.
   take: db.prepare('UPDATE wallets SET balance = balance - ? WHERE guild_id = ? AND user_id = ? AND balance >= ?'),
   setDaily: db.prepare('UPDATE wallets SET last_daily = ? WHERE guild_id = ? AND user_id = ?'),
   setJob: db.prepare('UPDATE wallets SET last_job = ?, job_day = ?, jobs_today = ?, job_xp = ? WHERE guild_id = ? AND user_id = ?'),
   top: db.prepare('SELECT user_id, balance FROM wallets WHERE guild_id = ? ORDER BY balance DESC LIMIT ?'),
-  bottom: db.prepare('SELECT user_id, balance FROM wallets WHERE guild_id = ? ORDER BY balance ASC LIMIT 1'),
+  addGamble: db.prepare(
+    'UPDATE wallets SET gamble_won = IFNULL(gamble_won, 0) + ?, gamble_lost = IFNULL(gamble_lost, 0) + ? WHERE guild_id = ? AND user_id = ?',
+  ),
+  addAccident: db.prepare('UPDATE wallets SET accident_lost = IFNULL(accident_lost, 0) + ? WHERE guild_id = ? AND user_id = ?'),
+  // Net loss = gambling losses - gambling wins + job accidents.
+  biggestLoser: db.prepare(`
+    SELECT user_id, balance, net_lost FROM (
+      SELECT user_id, balance,
+             IFNULL(gamble_lost, 0) - IFNULL(gamble_won, 0) + IFNULL(accident_lost, 0) AS net_lost
+      FROM wallets WHERE guild_id = ?
+    ) WHERE net_lost > 0 ORDER BY net_lost DESC LIMIT 1
+  `),
 };
 
 function ensure(guildId, userId) {
@@ -129,9 +153,36 @@ function top(guildId, limit = 10) {
   return stmts.top.all(guildId, limit);
 }
 
-// The poorest wallet in the server, or undefined if nobody has one yet.
-function bottom(guildId) {
-  return stmts.bottom.get(guildId);
+// Call after every finished game with the bet and what was paid back.
+function recordGamble(guildId, userId, bet, payout) {
+  const diff = payout - bet;
+  stmts.addGamble.run(Math.max(diff, 0), Math.max(-diff, 0), guildId, userId);
+}
+
+function recordAccident(guildId, userId, amount) {
+  stmts.addAccident.run(amount, guildId, userId);
+}
+
+function getStats(guildId, userId) {
+  ensure(guildId, userId);
+  const row = stmts.get.get(guildId, userId);
+  const won = row.gamble_won ?? 0;
+  const lost = row.gamble_lost ?? 0;
+  const accidents = row.accident_lost ?? 0;
+  return {
+    balance: row.balance,
+    won,
+    lost,
+    accidents,
+    netLost: lost - won + accidents,
+    jobLevel: jobLevel(row.job_xp),
+    jobXp: row.job_xp ?? 0,
+  };
+}
+
+// Member with the highest net loss in the server, or undefined if nobody is down.
+function biggestLoser(guildId) {
+  return stmts.biggestLoser.get(guildId);
 }
 
 function formatCoins(n) {
@@ -165,6 +216,7 @@ module.exports = {
   XP_PER_LEVEL,
   MAX_JOB_LEVEL,
   jobLevel,
+  JOB_TITLES,
   getBalance,
   add,
   take,
@@ -173,7 +225,10 @@ module.exports = {
   startJob,
   takeUpTo,
   top,
-  bottom,
+  recordGamble,
+  recordAccident,
+  getStats,
+  biggestLoser,
   formatCoins,
   placeBet,
 };

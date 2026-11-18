@@ -24,6 +24,7 @@ module.exports = {
 
     const result = Math.random() < 0.5 ? 'heads' : 'tails';
     const won = result === side;
+    economy.recordGamble(interaction.guildId, interaction.user.id, bet, won ? bet * 2 : 0);
     const balance = won
       ? economy.add(interaction.guildId, interaction.user.id, bet * 2)
       : economy.getBalance(interaction.guildId, interaction.user.id);

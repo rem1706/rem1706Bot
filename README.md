@@ -71,6 +71,7 @@ economy and leaderboard) and stored in SQLite at `data/economy.db` via Node's
 built-in `node:sqlite` (no extra dependency). Override the path with `ECONOMY_DB`.
 
 - New members start with 1,000 coins, `/daily` gives 500 every 24h, minimum bet is 10.
+- `/balance` also shows your job level and gambling/accident stats. `/shame` calls out whoever has the highest net loss (gambling losses - wins + job accidents), without pinging them.
 - `/job`: every 30 minutes, max 10 per day (resets at midnight Swiss time), 85% chance to earn 50-250, 15% chance of an accident costing 25-100 (never below 0). Each shift gives 1 XP; every 10 XP is a job level (max 10, Intern to CEO) with +10% pay per level and 1% fewer accidents.
 - `/slots`: three of a kind pays 3x (🍒) up to 200x (💎), any pair returns the bet. ~95% return.
 - `/betflip`: 50/50, pays 2x.

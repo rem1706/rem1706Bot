@@ -99,6 +99,7 @@ module.exports = {
     const dealer = [deck.pop(), deck.pop()];
 
     const finish = (payout, text) => {
+      economy.recordGamble(guildId, userId, bet, payout);
       const balance = payout > 0 ? economy.add(guildId, userId, payout) : economy.getBalance(guildId, userId);
       return render({ player, dealer, bet, hideHole: false, result: text, balance });
     };

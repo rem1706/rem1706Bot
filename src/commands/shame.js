@@ -1,32 +1,38 @@
 const { SlashCommandBuilder } = require('discord.js');
 const economy = require('../economy');
 
-// {user} and {coins} get filled in.
+// {user}, {lost} and {coins} get filled in.
 const LINES = [
-  '🔔 Shame! Shame! Shame! {user} is down to {coins}.',
-  '📉 Behold the poorest soul in the server: {user}, with a mighty {coins}.',
-  '🪦 Here lies the wallet of {user}. {coins}. Gone but not forgotten.',
-  '🍜 {user} is living on instant noodles with {coins} to their name.',
-  '🎰 The casino thanks {user} for their generous donations. Remaining: {coins}.',
-  '🧾 Financial advisors hate {user}. Balance: {coins}.',
+  '🔔 Shame! Shame! Shame! {user} has thrown away {lost}.',
+  '📉 Behold the biggest loser in the server: {user}, down {lost}.',
+  '🪦 Here lies {lost} of {user}\'s money. Gone but not forgotten.',
+  '🎰 The casino thanks {user} for their generous donation of {lost}.',
+  '🧾 Financial advisors hate {user}. Total losses: {lost}.',
+  '🍜 {user} lost {lost} and is now living on instant noodles.',
 ];
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('shame')
-    .setDescription('Publicly shame the member with the least coins in this server')
+    .setDescription('Publicly shame whoever has lost the most coins in this server')
     .setDMPermission(false),
 
   async execute(interaction) {
-    const poorest = economy.bottom(interaction.guildId);
-    if (!poorest) {
-      await interaction.reply('Nobody has a wallet yet, so nobody to shame. Try `/daily`.');
+    const loser = economy.biggestLoser(interaction.guildId);
+    if (!loser) {
+      await interaction.reply('Nobody is down money yet. Give it time. 🎰');
       return;
     }
+    const s = economy.getStats(interaction.guildId, loser.user_id);
     const line = LINES[Math.floor(Math.random() * LINES.length)]
-      .replace('{user}', `<@${poorest.user_id}>`)
-      .replace('{coins}', economy.formatCoins(poorest.balance));
+      .replace('{user}', `<@${loser.user_id}>`)
+      .replace('{lost}', economy.formatCoins(s.netLost));
+    const details = [
+      `🎲 Gambling: won ${economy.formatCoins(s.won)}, lost ${economy.formatCoins(s.lost)}`,
+      `🚑 Job accidents: ${economy.formatCoins(s.accidents)}`,
+      `💰 Left: ${economy.formatCoins(s.balance)}`,
+    ].join('\n');
     // Shows their name without pinging them.
-    await interaction.reply({ content: line, allowedMentions: { parse: [] } });
+    await interaction.reply({ content: `${line}\n${details}`, allowedMentions: { parse: [] } });
   },
 };

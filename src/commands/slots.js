@@ -49,6 +49,7 @@ module.exports = {
 
     const reels = [spinReel(), spinReel(), spinReel()];
     const payout = Math.floor(bet * multiplierFor(reels));
+    economy.recordGamble(interaction.guildId, interaction.user.id, bet, payout);
     const balance = payout > 0 ? economy.add(interaction.guildId, interaction.user.id, payout) : economy.getBalance(interaction.guildId, interaction.user.id);
 
     let result;

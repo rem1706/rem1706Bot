@@ -4,18 +4,7 @@ const economy = require('../economy');
 const PAY = { min: 50, max: 250 }; // at level 1
 const PAY_BONUS_PER_LEVEL = 0.1; // +10% pay per level above 1
 const ACCIDENT_CHANCE = { level1: 0.15, perLevel: 0.01 }; // 15% at level 1, 6% at level 10
-const TITLES = [
-  'Intern',
-  'Dishwasher',
-  'Cashier',
-  'Delivery Driver',
-  'Barista',
-  'Mechanic',
-  'Electrician',
-  'Developer',
-  'Manager',
-  'CEO',
-];
+const TITLES = economy.JOB_TITLES;
 const ACCIDENT_COST = { min: 25, max: 100 };
 
 // {coins} gets filled in.
@@ -79,6 +68,7 @@ module.exports = {
 
     if (Math.random() < ACCIDENT_CHANCE.level1 - ACCIDENT_CHANCE.perLevel * (level - 1)) {
       const lost = economy.takeUpTo(guildId, userId, randomInt(ACCIDENT_COST.min, ACCIDENT_COST.max));
+      economy.recordAccident(guildId, userId, lost);
       const balance = economy.getBalance(guildId, userId);
       const text = pick(ACCIDENTS).replace('{coins}', `-${economy.formatCoins(lost)}`);
       await interaction.reply(`🚑 ${title}: ${text}\nBalance: ${economy.formatCoins(balance)}\n${left}`);

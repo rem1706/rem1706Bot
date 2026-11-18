@@ -4,7 +4,7 @@ const economy = require('../economy');
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('balance')
-    .setDescription('Show your coins (or someone else\'s) in this server')
+    .setDescription('Show your coins and stats (or someone else\'s) in this server')
     .addUserOption((option) => option.setName('user').setDescription('Whose balance to show'))
     .setDMPermission(false),
 
@@ -14,8 +14,15 @@ module.exports = {
       await interaction.reply({ content: 'Bots don\'t have wallets.', ephemeral: true });
       return;
     }
-    const balance = economy.getBalance(interaction.guildId, user.id);
+    const s = economy.getStats(interaction.guildId, user.id);
     const who = user.id === interaction.user.id ? 'You have' : `${user} has`;
-    await interaction.reply({ content: `💰 ${who} ${economy.formatCoins(balance)}`, allowedMentions: { parse: [] } });
+    const net = s.won - s.lost;
+    const lines = [
+      `💰 ${who} ${economy.formatCoins(s.balance)}`,
+      `💼 Job: Lvl ${s.jobLevel} ${economy.JOB_TITLES[s.jobLevel - 1]} (${s.jobXp} XP)`,
+      `🎲 Gambling: won ${economy.formatCoins(s.won)}, lost ${economy.formatCoins(s.lost)} (net ${net >= 0 ? '+' : '-'}${economy.formatCoins(Math.abs(net))})`,
+      `🚑 Job accidents: ${economy.formatCoins(s.accidents)}`,
+    ];
+    await interaction.reply({ content: lines.join('\n'), allowedMentions: { parse: [] } });
   },
 };
