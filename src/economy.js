@@ -32,6 +32,7 @@ const stmts = {
   take: db.prepare('UPDATE wallets SET balance = balance - ? WHERE guild_id = ? AND user_id = ? AND balance >= ?'),
   setDaily: db.prepare('UPDATE wallets SET last_daily = ? WHERE guild_id = ? AND user_id = ?'),
   top: db.prepare('SELECT user_id, balance FROM wallets WHERE guild_id = ? ORDER BY balance DESC LIMIT ?'),
+  bottom: db.prepare('SELECT user_id, balance FROM wallets WHERE guild_id = ? ORDER BY balance ASC LIMIT 1'),
 };
 
 function ensure(guildId, userId) {
@@ -87,6 +88,11 @@ function top(guildId, limit = 10) {
   return stmts.top.all(guildId, limit);
 }
 
+// The poorest wallet in the server, or undefined if nobody has one yet.
+function bottom(guildId) {
+  return stmts.bottom.get(guildId);
+}
+
 function formatCoins(n) {
   return `${n.toLocaleString('en-US')} 🪙`;
 }
@@ -120,6 +126,7 @@ module.exports = {
   transfer,
   claimDaily,
   top,
+  bottom,
   formatCoins,
   placeBet,
 };

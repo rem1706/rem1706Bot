@@ -7,7 +7,7 @@ Slash commands, grouped by kind:
 - **Utility**: `/status`, `/ping`, `/uptime`, `/help`, `/avatar`, `/roll`
 - **Fun**: `/coinflip`, `/8ball`, `/choose`, `/remindme`
 - **Info**: `/userinfo`, `/serverinfo`
-- **Economy**: `/balance`, `/daily`, `/leaderboard`, `/give`
+- **Economy**: `/balance`, `/daily`, `/leaderboard`, `/give`, `/shame`
 - **Gambling**: `/slots`, `/betflip`, `/roulette`, `/blackjack`
 - **Moderation** (each gated behind the matching Discord permission — see
   [Invite URL](#invite-url)): `/kick`, `/ban`, `/timeout`, `/purge`
