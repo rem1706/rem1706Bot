@@ -64,6 +64,9 @@ const stmts = {
   ),
   addAccident: db.prepare('UPDATE wallets SET accident_lost = IFNULL(accident_lost, 0) + ? WHERE guild_id = ? AND user_id = ?'),
   // Net loss = gambling losses - gambling wins + job accidents.
+  deleteAll: db.prepare('DELETE FROM wallets'),
+  deleteGuild: db.prepare('DELETE FROM wallets WHERE guild_id = ?'),
+  deleteUser: db.prepare('DELETE FROM wallets WHERE guild_id = ? AND user_id = ?'),
   biggestLoser: db.prepare(`
     SELECT user_id, balance, net_lost FROM (
       SELECT user_id, balance,
@@ -180,6 +183,13 @@ function getStats(guildId, userId) {
   };
 }
 
+// Admin resets (used by the console commands). A deleted wallet is
+// recreated with the starting balance the next time it's used.
+// Each returns how many wallets were removed.
+const resetAll = () => Number(stmts.deleteAll.run().changes);
+const resetGuild = (guildId) => Number(stmts.deleteGuild.run(guildId).changes);
+const resetUser = (guildId, userId) => Number(stmts.deleteUser.run(guildId, userId).changes);
+
 // Member with the highest net loss in the server, or undefined if nobody is down.
 function biggestLoser(guildId) {
   return stmts.biggestLoser.get(guildId);
@@ -229,6 +239,9 @@ module.exports = {
   recordAccident,
   getStats,
   biggestLoser,
+  resetAll,
+  resetGuild,
+  resetUser,
   formatCoins,
   placeBet,
 };

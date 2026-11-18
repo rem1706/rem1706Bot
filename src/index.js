@@ -1,6 +1,7 @@
 const { Client, GatewayIntentBits, Events } = require('discord.js');
 const config = require('./config');
 const { loadCommands } = require('./commandHandler');
+const { startConsole } = require('./console');
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
 client.commands = loadCommands();
@@ -39,5 +40,7 @@ client.on(Events.InteractionCreate, async (interaction) => {
     }
   }
 });
+
+startConsole();
 
 client.login(config.DISCORD_TOKEN);

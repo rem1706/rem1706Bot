@@ -80,6 +80,19 @@ built-in `node:sqlite` (no extra dependency). Override the path with `ECONOMY_DB
 
 Bets are taken before the game starts, so an in-progress blackjack hand is lost if the bot restarts.
 
+## Console commands
+
+Type these into the Pelican console (they go to the bot's stdin). Get IDs by enabling Developer Mode in Discord, then right-click a server or user → Copy ID.
+
+```
+help                          list commands
+reset all                     wipe every wallet in every server (asks to confirm)
+reset server <guildId>        wipe one server's economy
+reset user <guildId> <userId> reset one person to the starting balance
+give <guildId> <userId> <amt> add coins (negative amount takes, never below 0)
+stats <guildId>               top 5 + biggest loser for a server
+```
+
 ## Running
 
 Requires Node 22.13+.
