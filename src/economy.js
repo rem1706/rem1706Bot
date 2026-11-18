@@ -11,6 +11,13 @@ const STARTING_BALANCE = 1000;
 const DAILY_AMOUNT = 500;
 const DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const MIN_BET = 10;
+const JOB_COOLDOWN_MS = 30 * 60 * 1000;
+const JOBS_PER_DAY = 10;
+const TIMEZONE = 'Europe/Zurich'; // when the daily /job limit resets
+const XP_PER_LEVEL = 10; // one XP per shift
+const MAX_JOB_LEVEL = 10;
+
+const jobLevel = (xp) => Math.min(MAX_JOB_LEVEL, 1 + Math.floor((xp ?? 0) / XP_PER_LEVEL));
 
 fs.mkdirSync(path.dirname(DB_FILE), { recursive: true });
 const db = new DatabaseSync(DB_FILE);
@@ -23,14 +30,21 @@ db.exec(`
     PRIMARY KEY (guild_id, user_id)
   )
 `);
+// Added after the first release: databases created before /job existed
+// don't have this column yet.
+const columns = db.prepare('PRAGMA table_info(wallets)').all().map((c) => c.name);
+for (const [name, type] of [['last_job', 'INTEGER'], ['job_day', 'TEXT'], ['jobs_today', 'INTEGER'], ['job_xp', 'INTEGER']]) {
+  if (!columns.includes(name)) db.exec(`ALTER TABLE wallets ADD COLUMN ${name} ${type}`);
+}
 
 const stmts = {
   ensure: db.prepare('INSERT OR IGNORE INTO wallets (guild_id, user_id, balance) VALUES (?, ?, ?)'),
-  get: db.prepare('SELECT balance, last_daily FROM wallets WHERE guild_id = ? AND user_id = ?'),
+  get: db.prepare('SELECT balance, last_daily, last_job, job_day, jobs_today, job_xp FROM wallets WHERE guild_id = ? AND user_id = ?'),
   add: db.prepare('UPDATE wallets SET balance = balance + ? WHERE guild_id = ? AND user_id = ?'),
   // Only succeeds if the wallet can cover it, so a balance can never go negative.
   take: db.prepare('UPDATE wallets SET balance = balance - ? WHERE guild_id = ? AND user_id = ? AND balance >= ?'),
   setDaily: db.prepare('UPDATE wallets SET last_daily = ? WHERE guild_id = ? AND user_id = ?'),
+  setJob: db.prepare('UPDATE wallets SET last_job = ?, job_day = ?, jobs_today = ?, job_xp = ? WHERE guild_id = ? AND user_id = ?'),
   top: db.prepare('SELECT user_id, balance FROM wallets WHERE guild_id = ? ORDER BY balance DESC LIMIT ?'),
   bottom: db.prepare('SELECT user_id, balance FROM wallets WHERE guild_id = ? ORDER BY balance ASC LIMIT 1'),
 };
@@ -84,6 +98,33 @@ function claimDaily(guildId, userId, now = Date.now()) {
   return { ok: true, balance: add(guildId, userId, DAILY_AMOUNT) };
 }
 
+// Calendar day in TIMEZONE, e.g. "2026-11-18".
+const dayKey = (now) => new Intl.DateTimeFormat('en-CA', { timeZone: TIMEZONE }).format(now);
+
+// Starts a /job shift if allowed and gives 1 XP. Returns { ok: true, jobsLeft, level, leveledUp, xp },
+// { ok: false, reason: 'cooldown', retryAt } or { ok: false, reason: 'limit' }.
+function startJob(guildId, userId, now = Date.now()) {
+  ensure(guildId, userId);
+  const row = stmts.get.get(guildId, userId);
+  const today = dayKey(now);
+  const done = row.job_day === today ? row.jobs_today ?? 0 : 0;
+  if (done >= JOBS_PER_DAY) return { ok: false, reason: 'limit' };
+  if (row.last_job != null && now - row.last_job < JOB_COOLDOWN_MS) {
+    return { ok: false, reason: 'cooldown', retryAt: row.last_job + JOB_COOLDOWN_MS };
+  }
+  const xp = (row.job_xp ?? 0) + 1;
+  stmts.setJob.run(now, today, done + 1, xp, guildId, userId);
+  const level = jobLevel(xp);
+  return { ok: true, jobsLeft: JOBS_PER_DAY - done - 1, level, leveledUp: level > jobLevel(xp - 1), xp };
+}
+
+// Takes up to `amount`, never more than the wallet holds. Returns what was taken.
+function takeUpTo(guildId, userId, amount) {
+  const taken = Math.min(amount, getBalance(guildId, userId));
+  if (taken > 0) stmts.add.run(-taken, guildId, userId);
+  return taken;
+}
+
 function top(guildId, limit = 10) {
   return stmts.top.all(guildId, limit);
 }
@@ -120,11 +161,17 @@ module.exports = {
   STARTING_BALANCE,
   DAILY_AMOUNT,
   MIN_BET,
+  JOBS_PER_DAY,
+  XP_PER_LEVEL,
+  MAX_JOB_LEVEL,
+  jobLevel,
   getBalance,
   add,
   take,
   transfer,
   claimDaily,
+  startJob,
+  takeUpTo,
   top,
   bottom,
   formatCoins,
