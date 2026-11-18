@@ -1,20 +1,19 @@
 {
-  "name": "rem1706Bot",
+  "name": "rem1706bot",
   "private": true,
   "version": "1.0.0",
-  "description": "Private Discord bot with a companion status dashboard",
-  "packageManager": "pnpm@11.9.0",
+  "description": "Private Discord bot (discord.js v14)",
+  "main": "src/index.js",
   "engines": {
-    "node": ">=22",
-    "pnpm": ">=9"
+    "node": ">=22"
   },
   "scripts": {
-    "dev": "concurrently -n bot,dashboard -c blue,magenta \"pnpm --filter rem1706Bot-bot dev\" \"pnpm --filter rem1706Bot-dashboard dev\"",
-    "deploy-commands": "pnpm --filter rem1706Bot-bot deploy-commands",
-    "build": "pnpm --filter rem1706Bot-dashboard build",
-    "start": "node bot/src/index.js"
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "deploy-commands": "node src/deploy-commands.js"
   },
-  "devDependencies": {
-    "concurrently": "^9.1.0"
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.5"
   }
 }

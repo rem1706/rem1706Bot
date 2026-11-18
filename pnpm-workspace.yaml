@@ -1,6 +1,0 @@
-packages:
-  - bot
-  - dashboard
-allowBuilds:
-  esbuild: true
-  sharp: true

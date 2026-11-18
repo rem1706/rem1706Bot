@@ -1,5 +1,5 @@
 // Manual/CI override for registering slash commands globally. Not required
-// for normal operation -- bot/src/index.js does the same sync automatically
+// for normal operation -- src/index.js does the same sync automatically
 // every time the bot logs in. Useful if you want to force a sync without
 // restarting the bot (e.g. right after editing a command).
 const { REST, Routes } = require('discord.js');

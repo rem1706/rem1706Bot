@@ -3,7 +3,7 @@ const { parseDuration, formatDuration } = require('../duration');
 
 // setTimeout's delay is a 32-bit signed int internally -- anything longer
 // overflows and fires almost immediately. Reminders also only live in
-// process memory, so a bot restart (deploy, crash, self-update) silently
+// process memory, so a bot restart (deploy, crash) silently
 // drops any still pending -- keeping the cap short keeps that surprise small.
 const MAX_DURATION_MS = 7 * 86_400_000; // 7 days
 
