@@ -5,7 +5,7 @@
   "description": "Private Discord bot (discord.js v14)",
   "main": "src/index.js",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13"
   },
   "scripts": {
     "start": "node src/index.js",

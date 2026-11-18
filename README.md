@@ -7,6 +7,8 @@ Slash commands, grouped by kind:
 - **Utility**: `/status`, `/ping`, `/uptime`, `/help`, `/avatar`, `/roll`
 - **Fun**: `/coinflip`, `/8ball`, `/choose`, `/remindme`
 - **Info**: `/userinfo`, `/serverinfo`
+- **Economy**: `/balance`, `/daily`, `/leaderboard`, `/give`
+- **Gambling**: `/slots`, `/betflip`, `/roulette`, `/blackjack`
 - **Moderation** (each gated behind the matching Discord permission — see
   [Invite URL](#invite-url)): `/kick`, `/ban`, `/timeout`, `/purge`
 
@@ -62,9 +64,23 @@ Copy `.env.example` to `.env` next to `package.json`:
 |-----------------|:--------:|-----------------------|
 | `DISCORD_TOKEN` | yes      | bot token             |
 
+## Economy & gambling
+
+Coins are fake, in-bot only. Balances are **per server** (each server has its own
+economy and leaderboard) and stored in SQLite at `data/economy.db` via Node's
+built-in `node:sqlite` (no extra dependency). Override the path with `ECONOMY_DB`.
+
+- New members start with 1,000 coins, `/daily` gives 500 every 24h, minimum bet is 10.
+- `/slots`: three of a kind pays 3x (🍒) up to 200x (💎), any pair returns the bet. ~95% return.
+- `/betflip`: 50/50, pays 2x.
+- `/roulette`: European wheel (0-36). Colors, odd/even, 1-18/19-36 pay 2x, a single number pays 36x.
+- `/blackjack`: Hit/Stand buttons, dealer stands on 17, blackjack pays 3:2. No click for 60s = automatic stand.
+
+Bets are taken before the game starts, so an in-progress blackjack hand is lost if the bot restarts.
+
 ## Running
 
-Requires Node 22+.
+Requires Node 22.13+.
 
 ```bash
 npm install
