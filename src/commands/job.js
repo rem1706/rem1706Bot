@@ -1,4 +1,4 @@
-const { SlashCommandBuilder, time, TimestampStyles } = require('discord.js');
+const { SlashCommandBuilder, time, TimestampStyles, MessageFlags, InteractionContextType } = require('discord.js');
 const economy = require('../economy');
 
 const PAY = { min: 50, max: 250 }; // at level 1
@@ -37,7 +37,7 @@ module.exports = {
   data: new SlashCommandBuilder()
     .setName('job')
     .setDescription('Work a shift for coins (every 30 min, 10 per day). Careful, accidents happen.')
-    .setDMPermission(false),
+    .setContexts(InteractionContextType.Guild),
 
   async execute(interaction) {
     const { guildId } = interaction;
@@ -47,13 +47,13 @@ module.exports = {
     if (!shift.ok && shift.reason === 'limit') {
       await interaction.reply({
         content: `🛌 You already worked ${economy.JOBS_PER_DAY} shifts today. Come back after midnight.`,
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return;
     }
     if (!shift.ok) {
       const retry = time(Math.ceil(shift.retryAt / 1000), TimestampStyles.RelativeTime);
-      await interaction.reply({ content: `😮‍💨 You're still tired from your last shift. Back to work ${retry}.`, ephemeral: true });
+      await interaction.reply({ content: `😮‍💨 You're still tired from your last shift. Back to work ${retry}.`, flags: MessageFlags.Ephemeral });
       return;
     }
     const { level } = shift;

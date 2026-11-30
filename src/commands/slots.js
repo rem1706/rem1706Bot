@@ -1,4 +1,4 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, InteractionContextType } = require('discord.js');
 const economy = require('../economy');
 
 // weight = how often the symbol lands on a reel, triple = payout multiplier
@@ -41,7 +41,7 @@ module.exports = {
     .addIntegerOption((option) =>
       option.setName('bet').setDescription('Coins to bet').setRequired(true).setMinValue(economy.MIN_BET),
     )
-    .setDMPermission(false),
+    .setContexts(InteractionContextType.Guild),
 
   async execute(interaction) {
     const bet = interaction.options.getInteger('bet', true);

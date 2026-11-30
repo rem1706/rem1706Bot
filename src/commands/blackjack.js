@@ -4,6 +4,8 @@ const {
   ButtonBuilder,
   ButtonStyle,
   ComponentType,
+  MessageFlags,
+  InteractionContextType,
 } = require('discord.js');
 const economy = require('../economy');
 
@@ -86,7 +88,7 @@ module.exports = {
     .addIntegerOption((option) =>
       option.setName('bet').setDescription('Coins to bet').setRequired(true).setMinValue(economy.MIN_BET),
     )
-    .setDMPermission(false),
+    .setContexts(InteractionContextType.Guild),
 
   async execute(interaction) {
     const bet = interaction.options.getInteger('bet', true);
@@ -137,7 +139,7 @@ module.exports = {
 
     collector.on('collect', async (click) => {
       if (click.user.id !== userId) {
-        await click.reply({ content: 'This isn\'t your game. Start your own with `/blackjack`.', ephemeral: true });
+        await click.reply({ content: 'This isn\'t your game. Start your own with `/blackjack`.', flags: MessageFlags.Ephemeral });
         return;
       }
       if (click.customId === 'bj_hit') {
@@ -153,8 +155,7 @@ module.exports = {
       if (content) await click.update({ content, components: [buttons(true)] });
     });
 
-    collector.on('end', async (_collected, reason) => {
-      if (reason !== 'time') return;
+    collector.on('end', async () => {
       const content = end('time');
       if (content) {
         await interaction.editReply({ content: `${content}\n_(timed out, stood automatically)_`, components: [buttons(true)] });

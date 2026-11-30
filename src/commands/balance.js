@@ -1,4 +1,4 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags, InteractionContextType } = require('discord.js');
 const economy = require('../economy');
 
 module.exports = {
@@ -6,12 +6,12 @@ module.exports = {
     .setName('balance')
     .setDescription('Show your coins and stats (or someone else\'s) in this server')
     .addUserOption((option) => option.setName('user').setDescription('Whose balance to show'))
-    .setDMPermission(false),
+    .setContexts(InteractionContextType.Guild),
 
   async execute(interaction) {
     const user = interaction.options.getUser('user') ?? interaction.user;
     if (user.bot) {
-      await interaction.reply({ content: 'Bots don\'t have wallets.', ephemeral: true });
+      await interaction.reply({ content: 'Bots don\'t have wallets.', flags: MessageFlags.Ephemeral });
       return;
     }
     const s = economy.getStats(interaction.guildId, user.id);

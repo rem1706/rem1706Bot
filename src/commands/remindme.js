@@ -1,4 +1,4 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 const { parseDuration, formatDuration } = require('../duration');
 
 // setTimeout's delay is a 32-bit signed int internally -- anything longer
@@ -18,7 +18,7 @@ module.exports = {
         .setRequired(true),
     )
     .addStringOption((option) =>
-      option.setName('message').setDescription('What to remind you about').setRequired(true),
+      option.setName('message').setDescription('What to remind you about').setRequired(true).setMaxLength(1500),
     ),
 
   async execute(interaction) {
@@ -29,16 +29,16 @@ module.exports = {
     if (ms === null) {
       await interaction.reply({
         content: 'Could not parse that duration. Use a number plus s/m/h/d, e.g. `10m` or `2h`.',
-        ephemeral: true,
+        flags: MessageFlags.Ephemeral,
       });
       return;
     }
     if (ms > MAX_DURATION_MS) {
-      await interaction.reply({ content: 'Reminders can be at most 7 days out.', ephemeral: true });
+      await interaction.reply({ content: 'Reminders can be at most 7 days out.', flags: MessageFlags.Ephemeral });
       return;
     }
 
-    await interaction.reply({ content: `⏰ Got it — I'll remind you in ${formatDuration(ms)}.`, ephemeral: true });
+    await interaction.reply({ content: `⏰ Got it — I'll remind you in ${formatDuration(ms)}.`, flags: MessageFlags.Ephemeral });
 
     setTimeout(async () => {
       try {

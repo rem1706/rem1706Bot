@@ -1,4 +1,4 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, InteractionContextType } = require('discord.js');
 const economy = require('../economy');
 
 // {user}, {lost} and {coins} get filled in.
@@ -15,7 +15,7 @@ module.exports = {
   data: new SlashCommandBuilder()
     .setName('shame')
     .setDescription('Publicly shame whoever has lost the most coins in this server')
-    .setDMPermission(false),
+    .setContexts(InteractionContextType.Guild),
 
   async execute(interaction) {
     const loser = economy.biggestLoser(interaction.guildId);

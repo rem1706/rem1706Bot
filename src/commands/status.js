@@ -1,13 +1,6 @@
 const os = require('node:os');
 const { SlashCommandBuilder } = require('discord.js');
-
-function formatUptime(seconds) {
-  const d = Math.floor(seconds / 86400);
-  const h = Math.floor((seconds % 86400) / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = Math.floor(seconds % 60);
-  return `${d}d ${h}h ${m}m ${s}s`;
-}
+const { formatDuration } = require('../duration');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -22,7 +15,7 @@ module.exports = {
     const loadAvg = os.loadavg().map((n) => n.toFixed(2)).join(', ');
 
     const lines = [
-      `**Uptime:** ${formatUptime(uptimeSeconds)}`,
+      `**Uptime:** ${formatDuration(uptimeSeconds * 1000)}`,
       `**Ping:** ${ping}ms`,
       `**CPUs:** ${os.cpus().length}`,
       `**Load avg (1/5/15m):** ${loadAvg}`,

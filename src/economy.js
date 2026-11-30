@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { MessageFlags } = require('discord.js');
 const { DatabaseSync } = require('node:sqlite');
 
 // Balances are per server: the same user has a separate wallet in every
@@ -204,14 +205,14 @@ function formatCoins(n) {
 // placed, so the caller just returns.
 async function placeBet(interaction, amount) {
   if (!interaction.guildId) {
-    await interaction.reply({ content: 'Gambling only works in a server.', ephemeral: true });
+    await interaction.reply({ content: 'Gambling only works in a server.', flags: MessageFlags.Ephemeral });
     return false;
   }
   if (!take(interaction.guildId, interaction.user.id, amount)) {
     const balance = getBalance(interaction.guildId, interaction.user.id);
     await interaction.reply({
       content: `You can't bet ${formatCoins(amount)}, you only have ${formatCoins(balance)}.`,
-      ephemeral: true,
+      flags: MessageFlags.Ephemeral,
     });
     return false;
   }

@@ -1,4 +1,4 @@
-const { SlashCommandBuilder, PermissionFlagsBits, ChannelType } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags, InteractionContextType } = require('discord.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -13,24 +13,24 @@ module.exports = {
         .setRequired(true),
     )
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
-    .setDMPermission(false),
+    .setContexts(InteractionContextType.Guild),
 
   async execute(interaction) {
     if (!interaction.memberPermissions.has(PermissionFlagsBits.ManageMessages)) {
-      await interaction.reply({ content: 'You need the Manage Messages permission to use this.', ephemeral: true });
+      await interaction.reply({ content: 'You need the Manage Messages permission to use this.', flags: MessageFlags.Ephemeral });
       return;
     }
     if (!interaction.guild.members.me.permissions.has(PermissionFlagsBits.ManageMessages)) {
-      await interaction.reply({ content: "I don't have permission to manage messages here.", ephemeral: true });
+      await interaction.reply({ content: "I don't have permission to manage messages here.", flags: MessageFlags.Ephemeral });
       return;
     }
     if (interaction.channel?.type !== ChannelType.GuildText) {
-      await interaction.reply({ content: 'This can only be used in a regular text channel.', ephemeral: true });
+      await interaction.reply({ content: 'This can only be used in a regular text channel.', flags: MessageFlags.Ephemeral });
       return;
     }
 
     const amount = interaction.options.getInteger('amount', true);
-    await interaction.deferReply({ ephemeral: true });
+    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
     // bulkDelete's second arg (filterOld: true) silently skips messages
     // older than 14 days instead of throwing -- Discord's API can't bulk

@@ -6,7 +6,8 @@ module.exports = {
     .setDescription('Check the bot\'s latency'),
 
   async execute(interaction) {
-    const sent = await interaction.reply({ content: 'Pinging...', fetchReply: true });
+    await interaction.reply('Pinging...');
+    const sent = await interaction.fetchReply();
     const roundTripMs = sent.createdTimestamp - interaction.createdTimestamp;
     await interaction.editReply(
       `Pong! Roundtrip: ${roundTripMs}ms, WebSocket: ${interaction.client.ws.ping}ms`,

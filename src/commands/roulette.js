@@ -1,4 +1,4 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags, InteractionContextType } = require('discord.js');
 const economy = require('../economy');
 
 // European wheel: 0 (green) plus 1-36.
@@ -60,7 +60,7 @@ module.exports = {
     .addIntegerOption((option) =>
       option.setName('number').setDescription('Your number, for a single-number bet').setMinValue(0).setMaxValue(36),
     )
-    .setDMPermission(false),
+    .setContexts(InteractionContextType.Guild),
 
   async execute(interaction) {
     const bet = interaction.options.getInteger('bet', true);
@@ -68,7 +68,7 @@ module.exports = {
     const number = interaction.options.getInteger('number');
 
     if (on === 'number' && number === null) {
-      await interaction.reply({ content: 'Pick a `number` (0-36) for a single-number bet.', ephemeral: true });
+      await interaction.reply({ content: 'Pick a `number` (0-36) for a single-number bet.', flags: MessageFlags.Ephemeral });
       return;
     }
     if (!(await economy.placeBet(interaction, bet))) return;

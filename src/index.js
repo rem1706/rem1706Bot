@@ -1,9 +1,12 @@
-const { Client, GatewayIntentBits, Events } = require('discord.js');
+const { Client, GatewayIntentBits, Events, MessageFlags } = require('discord.js');
 const config = require('./config');
 const { loadCommands } = require('./commandHandler');
 const { startConsole } = require('./console');
 
-const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+const client = new Client({
+  intents: [GatewayIntentBits.Guilds],
+  allowedMentions: { parse: ['users'] },
+});
 client.commands = loadCommands();
 
 client.once(Events.ClientReady, async (readyClient) => {
@@ -32,15 +35,25 @@ client.on(Events.InteractionCreate, async (interaction) => {
     await command.execute(interaction);
   } catch (err) {
     console.error(`[commands] error running ${interaction.commandName}:`, err);
-    const payload = { content: 'There was an error running that command.', ephemeral: true };
-    if (interaction.replied || interaction.deferred) {
-      await interaction.followUp(payload);
-    } else {
-      await interaction.reply(payload);
+    const payload = { content: 'There was an error running that command.', flags: MessageFlags.Ephemeral };
+    try {
+      if (interaction.replied || interaction.deferred) {
+        await interaction.followUp(payload);
+      } else {
+        await interaction.reply(payload);
+      }
+    } catch (replyErr) {
+      console.error('[commands] could not send the error reply:', replyErr);
     }
   }
 });
 
+client.on(Events.Error, (err) => console.error('[bot] client error:', err));
+process.on('unhandledRejection', (err) => console.error('[bot] unhandled rejection:', err));
+
 startConsole();
 
-client.login(config.DISCORD_TOKEN);
+client.login(config.DISCORD_TOKEN).catch((err) => {
+  console.error('[bot] login failed:', err);
+  process.exit(1);
+});

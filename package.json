@@ -2,7 +2,7 @@
   "name": "rem1706bot",
   "private": true,
   "version": "1.0.0",
-  "description": "Private Discord bot (discord.js v14)",
+  "description": "Discord bot (discord.js v14)",
   "main": "src/index.js",
   "engines": {
     "node": ">=22.13"
@@ -13,7 +13,7 @@
     "deploy-commands": "node src/deploy-commands.js"
   },
   "dependencies": {
-    "discord.js": "^14.16.3",
+    "discord.js": "^14.28.1",
     "dotenv": "^16.4.5"
   }
 }

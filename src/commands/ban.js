@@ -1,11 +1,11 @@
-const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
+const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags, InteractionContextType } = require('discord.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
     .setName('ban')
     .setDescription('Ban a member from this server')
     .addUserOption((option) => option.setName('user').setDescription('Who to ban').setRequired(true))
-    .addStringOption((option) => option.setName('reason').setDescription('Reason'))
+    .addStringOption((option) => option.setName('reason').setDescription('Reason').setMaxLength(512))
     .addIntegerOption((option) =>
       option
         .setName('delete_message_days')
@@ -14,15 +14,15 @@ module.exports = {
         .setMaxValue(7),
     )
     .setDefaultMemberPermissions(PermissionFlagsBits.BanMembers)
-    .setDMPermission(false),
+    .setContexts(InteractionContextType.Guild),
 
   async execute(interaction) {
     if (!interaction.memberPermissions.has(PermissionFlagsBits.BanMembers)) {
-      await interaction.reply({ content: 'You need the Ban Members permission to use this.', ephemeral: true });
+      await interaction.reply({ content: 'You need the Ban Members permission to use this.', flags: MessageFlags.Ephemeral });
       return;
     }
     if (!interaction.guild.members.me.permissions.has(PermissionFlagsBits.BanMembers)) {
-      await interaction.reply({ content: "I don't have permission to ban members here.", ephemeral: true });
+      await interaction.reply({ content: "I don't have permission to ban members here.", flags: MessageFlags.Ephemeral });
       return;
     }
 
@@ -31,8 +31,16 @@ module.exports = {
     const deleteMessageDays = interaction.options.getInteger('delete_message_days') ?? 0;
 
     const targetMember = await interaction.guild.members.fetch(targetUser.id).catch(() => null);
+    if (
+      targetMember &&
+      interaction.user.id !== interaction.guild.ownerId &&
+      interaction.member.roles.highest.comparePositionTo(targetMember.roles.highest) <= 0
+    ) {
+      await interaction.reply({ content: "You can't ban someone with an equal or higher role.", flags: MessageFlags.Ephemeral });
+      return;
+    }
     if (targetMember && !targetMember.bannable) {
-      await interaction.reply({ content: "I can't ban that member (role hierarchy or server owner).", ephemeral: true });
+      await interaction.reply({ content: "I can't ban that member (role hierarchy or server owner).", flags: MessageFlags.Ephemeral });
       return;
     }
 
@@ -46,7 +54,7 @@ module.exports = {
       // was null above (a not-currently-a-member ban-by-ID) -- this is what
       // turns that rejection into a readable reply instead of a raw error.
       console.error('[ban] failed:', err);
-      await interaction.reply({ content: `Could not ban that user: ${err.message || err}`, ephemeral: true });
+      await interaction.reply({ content: `Could not ban that user: ${err.message || err}`, flags: MessageFlags.Ephemeral });
       return;
     }
     await interaction.reply(`🔨 Banned **${targetUser.tag}** — ${reason}`);

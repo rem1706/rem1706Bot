@@ -1,4 +1,4 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, InteractionContextType } = require('discord.js');
 const economy = require('../economy');
 
 module.exports = {
@@ -15,7 +15,7 @@ module.exports = {
         .setRequired(true)
         .addChoices({ name: 'Heads', value: 'heads' }, { name: 'Tails', value: 'tails' }),
     )
-    .setDMPermission(false),
+    .setContexts(InteractionContextType.Guild),
 
   async execute(interaction) {
     const bet = interaction.options.getInteger('bet', true);

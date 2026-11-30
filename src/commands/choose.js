@@ -1,4 +1,4 @@
-const { SlashCommandBuilder } = require('discord.js');
+const { SlashCommandBuilder, MessageFlags } = require('discord.js');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -8,7 +8,8 @@ module.exports = {
       option
         .setName('options')
         .setDescription('Options separated by commas (e.g. "pizza, tacos, sushi")')
-        .setRequired(true),
+        .setRequired(true)
+        .setMaxLength(1500),
     ),
 
   async execute(interaction) {
@@ -19,7 +20,7 @@ module.exports = {
       .filter(Boolean);
 
     if (choices.length < 2) {
-      await interaction.reply({ content: 'Give me at least two options, separated by commas.', ephemeral: true });
+      await interaction.reply({ content: 'Give me at least two options, separated by commas.', flags: MessageFlags.Ephemeral });
       return;
     }
 

@@ -1,6 +1,6 @@
 # rem1706Bot
 
-A private Discord bot (discord.js v14).
+A Discord bot (discord.js v14).
 
 Slash commands, grouped by kind:
 
@@ -10,7 +10,7 @@ Slash commands, grouped by kind:
 - **Economy**: `/balance`, `/daily`, `/leaderboard`, `/give`, `/job`, `/shame`
 - **Gambling**: `/slots`, `/betflip`, `/roulette`, `/blackjack`
 - **Moderation** (each gated behind the matching Discord permission — see
-  [Invite URL](#invite-url)): `/kick`, `/ban`, `/timeout`, `/purge`
+  [Invite it](#2-invite-it-to-your-server)): `/kick`, `/ban`, `/timeout`, `/purge`
 
 ## Repo layout
 
@@ -27,42 +27,95 @@ src/
 Adding a new slash command only requires adding one file to
 `src/commands/` that exports `{ data, execute }`.
 
-## Discord Developer Portal setup
+## Setup
+
+You need [Node.js](https://nodejs.org) 22.13 or newer and a Discord account.
+
+### 1. Create the bot
 
 1. Go to https://discord.com/developers/applications and create a new
    application.
-2. Under **Bot**: click "Reset Token" to get your `DISCORD_TOKEN`, and make
-   sure **Public Bot** is turned **OFF** (only the application owner can
-   invite it, to as many servers as they like).
+2. Under **General Information**, copy the **Application ID** (used in step 2).
+3. Under **Bot**, click **Reset Token** and copy the token. Keep it secret.
+4. To be the only one who can invite the bot, turn **Public Bot** off. If
+   Discord refuses to save that, first set the install link under
+   **Installation** to **None**.
 
-No Client ID or Guild ID needed. The bot derives its application ID from the
-token, and slash commands are registered **globally** on login.
+No privileged gateway intents are needed.
 
-### Invite URL
+### 2. Invite it to your server
 
-Under **OAuth2 → URL Generator**, select scopes `bot` and
-`applications.commands`. Under **Bot Permissions**, also select:
+Replace `YOUR_APPLICATION_ID` and open the link:
 
-- **Kick Members** — for `/kick`
-- **Ban Members** — for `/ban`
-- **Timeout Members** — for `/timeout`
-- **Manage Messages** — for `/purge`
+```
+https://discord.com/oauth2/authorize?client_id=YOUR_APPLICATION_ID&scope=bot+applications.commands&permissions=1099511635974
+```
 
-Without these, everything else still works; the moderation commands just
-reply with "I don't have permission to...". Each moderation command is also
-restricted on the Discord side to members who already have the matching
-permission in that server.
+It asks for these permissions, used only by the moderation commands:
 
-> Global command registration can take up to an hour to propagate to a
-> newly-added server the first time.
+- **Kick Members** for `/kick`
+- **Ban Members** for `/ban`
+- **Timeout Members** for `/timeout`
+- **Manage Messages** for `/purge`
+
+Without them everything else still works. Each moderation command is limited to
+members who have the matching permission, and only works on members ranked below
+them. For the bot to act on someone, its own role must be above theirs.
+
+### 3. Run it
+
+```bash
+git clone https://github.com/rem1706/rem1706Bot.git
+cd rem1706Bot
+npm install
+cp .env.example .env   # then put your token after DISCORD_TOKEN=
+npm start
+```
+
+When the log shows `[bot] logged in as ...` and `synced ... global command(s)`,
+type `/ping` in your server.
+
+Use `npm run dev` to restart on file changes, and `npm run deploy-commands` to
+force a command sync without restarting.
+
+### Hosting on Pelican Panel (Node.js generic egg)
+
+- Git Repo Address: `https://github.com/rem1706/rem1706Bot`
+- Main file: `src/index.js`
+- Create `.env` with `DISCORD_TOKEN=...` in `/home/container` via the File Manager
+- No port/allocation needed
+
+### Updating
+
+```bash
+git pull
+npm install
+npm start
+```
+
+### Backups
+
+All coins and stats are in `data/economy.db`. Stop the bot and copy that file.
+
+### Troubleshooting
+
+| Problem | Fix |
+|---------|-----|
+| `DISCORD_TOKEN is required` | `.env` is missing next to `package.json`, or the token line is empty. |
+| `login failed` with `TokenInvalid` | Reset the token in the Developer Portal and update `.env`. |
+| Slash commands don't show up | Global commands can take up to an hour the first time. Restart the Discord app, and check the bot was invited with `applications.commands`. |
+| "I don't have permission to..." | Give the bot's role that permission. |
+| "I can't ... that member" | Move the bot's role above theirs. The server owner can't be moderated. |
+| `node:sqlite` error on start | Update Node.js to 22.13 or newer. |
 
 ## Configuration
 
-Copy `.env.example` to `.env` next to `package.json`:
+Settings are read from `.env` next to `package.json`, or from the environment:
 
-| Variable        | Required | Notes                 |
-|-----------------|:--------:|-----------------------|
-| `DISCORD_TOKEN` | yes      | bot token             |
+| Variable        | Required | Notes                                          |
+|-----------------|:--------:|------------------------------------------------|
+| `DISCORD_TOKEN` | yes      | bot token                                      |
+| `ECONOMY_DB`    | no       | database path, default `data/economy.db`       |
 
 ## Economy & gambling
 
@@ -78,11 +131,11 @@ built-in `node:sqlite` (no extra dependency). Override the path with `ECONOMY_DB
 - `/roulette`: European wheel (0-36). Colors, odd/even, 1-18/19-36 pay 2x, a single number pays 36x.
 - `/blackjack`: Hit/Stand buttons, dealer stands on 17, blackjack pays 3:2. No click for 60s = automatic stand.
 
-Bets are taken before the game starts, so an in-progress blackjack hand is lost if the bot restarts.
+Bets are taken before the game starts, so an in-progress blackjack hand is lost if the bot restarts. Pending `/remindme` reminders are lost on restart too.
 
 ## Console commands
 
-Type these into the Pelican console (they go to the bot's stdin). Get IDs by enabling Developer Mode in Discord, then right-click a server or user → Copy ID.
+Type these into the terminal running the bot, or the Pelican console (they go to the bot's stdin). Get IDs by enabling Developer Mode in Discord, then right-click a server or user → Copy ID.
 
 ```
 help                          list commands
@@ -92,21 +145,3 @@ reset user <guildId> <userId> reset one person to the starting balance
 give <guildId> <userId> <amt> add coins (negative amount takes, never below 0)
 stats <guildId>               top 5 + biggest loser for a server
 ```
-
-## Running
-
-Requires Node 22.13+.
-
-```bash
-npm install
-npm start          # or: npm run dev (restarts on file changes)
-```
-
-To force a command re-sync without restarting: `npm run deploy-commands`.
-
-### Pelican Panel (Node.js generic egg)
-
-- Git Repo Address: this repo (private, so set Git Username + a read-only access token)
-- Main file: `src/index.js`
-- Create `.env` with `DISCORD_TOKEN=...` in `/home/container` via the File Manager
-- No port/allocation needed

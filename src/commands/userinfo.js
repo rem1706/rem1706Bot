@@ -16,7 +16,11 @@ module.exports = {
     // lookup would require. Only meaningful in a guild -- this command can
     // also be run in a DM now that commands are global, where there's no
     // member to resolve.
-    const member = interaction.inGuild() ? interaction.options.getMember('user') ?? interaction.member : null;
+    const member = !interaction.inGuild()
+      ? null
+      : interaction.options.getUser('user')
+        ? interaction.options.getMember('user')
+        : interaction.member;
 
     const embed = new EmbedBuilder()
       .setTitle(user.tag)

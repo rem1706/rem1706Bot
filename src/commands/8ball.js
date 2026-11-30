@@ -25,7 +25,7 @@ module.exports = {
     .setName('8ball')
     .setDescription('Ask the magic 8-ball a yes/no question')
     .addStringOption((option) =>
-      option.setName('question').setDescription('Your question').setRequired(true),
+      option.setName('question').setDescription('Your question').setRequired(true).setMaxLength(1000),
     ),
 
   async execute(interaction) {
