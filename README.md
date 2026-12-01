@@ -98,6 +98,8 @@ npm start
 
 All coins and stats are in `data/economy.db`. Stop the bot and copy that file.
 
+If `data/bot.db` from an older version exists, its balances, daily cooldowns and gambling totals are imported once on startup, and coins in open bets are refunded.
+
 ### Troubleshooting
 
 | Problem | Fix |

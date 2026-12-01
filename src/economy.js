@@ -8,6 +8,8 @@ const { DatabaseSync } = require('node:sqlite');
 // Pelican keeps across restarts, updates and reinstalls.
 const DB_FILE = process.env.ECONOMY_DB || path.join(__dirname, '..', 'data', 'economy.db');
 
+const OLD_DB_FILE = process.env.BOT_DB || path.join(__dirname, '..', 'data', 'bot.db');
+
 const STARTING_BALANCE = 1000;
 const DAILY_AMOUNT = 500;
 const DAILY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
@@ -68,7 +70,8 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS prank_hits (
     guild_id TEXT NOT NULL, user_id TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL,
     PRIMARY KEY (guild_id, user_id, day)
-  )
+  );
+  CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)
 `);
 
 const USER_TABLES = ['wallets', 'inventory', 'effects', 'purchases', 'prank_hits'];
@@ -327,6 +330,37 @@ async function placeBet(interaction, amount) {
   }
   return true;
 }
+
+function importOldDatabase() {
+  if (!fs.existsSync(OLD_DB_FILE) || db.prepare("SELECT 1 FROM meta WHERE key = 'imported_bot_db'").get()) return;
+  const old = new DatabaseSync(OLD_DB_FILE, { readOnly: true });
+  try {
+    const wallets = old.prepare('SELECT guild_id, user_id, balance, last_daily, won, lost FROM wallets').all();
+    const stakes = old
+      .prepare(
+        "SELECT b.guild_id, e.user_id, e.bet_id, e.amount FROM bet_entries e JOIN bets b ON b.id = e.bet_id WHERE b.status = 'open'",
+      )
+      .all();
+    transaction(() => {
+      const upsert = db.prepare(`
+        INSERT INTO wallets (guild_id, user_id, balance, last_daily, gamble_won, gamble_lost) VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (guild_id, user_id) DO UPDATE SET
+          balance = excluded.balance, last_daily = excluded.last_daily,
+          gamble_won = excluded.gamble_won, gamble_lost = excluded.gamble_lost
+      `);
+      for (const w of wallets) upsert.run(w.guild_id, w.user_id, w.balance, w.last_daily, w.won, w.lost);
+      for (const stake of stakes) add(stake.guild_id, stake.user_id, stake.amount);
+      db.prepare("INSERT INTO meta (key, value) VALUES ('imported_bot_db', ?)").run(new Date().toISOString());
+    });
+    const refunded = stakes.reduce((sum, stake) => sum + stake.amount, 0);
+    const bets = new Set(stakes.map((stake) => stake.bet_id)).size;
+    console.log(`[economy] imported ${wallets.length} wallet(s) from bot.db, refunded ${refunded} coins from ${bets} open bet(s)`);
+  } finally {
+    old.close();
+  }
+}
+
+importOldDatabase();
 
 module.exports = {
   STARTING_BALANCE,
