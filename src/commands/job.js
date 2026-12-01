@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, time, TimestampStyles, MessageFlags, InteractionContextType } = require('discord.js');
 const economy = require('../economy');
+const shop = require('../shop');
 
 const PAY = { min: 50, max: 250 }; // at level 1
 const PAY_BONUS_PER_LEVEL = 0.1; // +10% pay per level above 1
@@ -46,7 +47,7 @@ module.exports = {
     const shift = economy.startJob(guildId, userId);
     if (!shift.ok && shift.reason === 'limit') {
       await interaction.reply({
-        content: `🛌 You already worked ${economy.JOBS_PER_DAY} shifts today. Come back after midnight.`,
+        content: `🛌 You already worked ${shift.limit} shifts today. Come back after midnight.`,
         flags: MessageFlags.Ephemeral,
       });
       return;
@@ -57,8 +58,9 @@ module.exports = {
       return;
     }
     const { level } = shift;
-    const title = `**Lvl ${level} ${TITLES[level - 1]}**`;
-    let footer = `_${shift.jobsLeft}/${economy.JOBS_PER_DAY} shifts left today`;
+    const silly = economy.getEffect(guildId, userId, 'sillytitle');
+    const title = `**Lvl ${level} ${silly?.data ?? TITLES[level - 1]}**`;
+    let footer = `_${shift.jobsLeft}/${shift.limit} shifts left today`;
     if (level < economy.MAX_JOB_LEVEL) {
       footer += ` · ${shift.xp % economy.XP_PER_LEVEL}/${economy.XP_PER_LEVEL} XP to level ${level + 1}`;
     }
@@ -66,18 +68,39 @@ module.exports = {
     if (shift.leveledUp) footer = `⬆️ **Promoted to ${TITLES[level - 1]}!** Better pay, fewer accidents.\n${footer}`;
     const left = footer;
 
-    if (Math.random() < ACCIDENT_CHANCE.level1 - ACCIDENT_CHANCE.perLevel * (level - 1)) {
-      const lost = economy.takeUpTo(guildId, userId, randomInt(ACCIDENT_COST.min, ACCIDENT_COST.max));
+    const { luck } = economy.getStats(guildId, userId);
+    const golden = economy.useCharge(guildId, userId, 'golden');
+    const lucky = economy.useCharge(guildId, userId, 'lucky');
+    const cat = economy.useCharge(guildId, userId, 'blackcat');
+    const banana = economy.useCharge(guildId, userId, 'banana');
+
+    let chance = ACCIDENT_CHANCE.level1 - ACCIDENT_CHANCE.perLevel * (level - 1);
+    chance *= 1 - shop.LUCK.accidentPerLevel * luck;
+    if (lucky) chance *= 0.5;
+    if (cat) chance *= 2;
+    if (golden) chance = 0;
+
+    if (banana || Math.random() < chance) {
+      const covered = economy.useCharge(guildId, userId, 'hardhat');
+      const lost = covered ? 0 : economy.takeUpTo(guildId, userId, randomInt(ACCIDENT_COST.min, ACCIDENT_COST.max));
       economy.recordAccident(guildId, userId, lost);
       const balance = economy.getBalance(guildId, userId);
       const text = pick(ACCIDENTS).replace('{coins}', `-${economy.formatCoins(lost)}`);
-      await interaction.reply(`🚑 ${title}: ${text}\nBalance: ${economy.formatCoins(balance)}\n${left}`);
+      const saved = covered ? '\n⛑️ Your Hard Hat covered the cost.' : '';
+      await interaction.reply(`🚑 ${title}: ${text}${saved}\nBalance: ${economy.formatCoins(balance)}\n${left}`);
       return;
     }
 
-    const earned = Math.round(randomInt(PAY.min, PAY.max) * (1 + PAY_BONUS_PER_LEVEL * (level - 1)));
+    let clover = 0;
+    if (golden) clover = 0.4;
+    else if (lucky) clover = 0.2;
+    const boost = Math.min(shop.LUCK.maxPayBonus, shop.LUCK.payPerLevel * luck + clover);
+    const tripled = economy.useCharge(guildId, userId, 'bonuscheck');
+    const base = randomInt(PAY.min, PAY.max) * (1 + PAY_BONUS_PER_LEVEL * (level - 1));
+    const earned = Math.round(base * (1 + boost)) * (tripled ? 3 : 1);
     const balance = economy.add(guildId, userId, earned);
     const text = pick(JOBS).replace('{coins}', `+${economy.formatCoins(earned)}`);
-    await interaction.reply(`💼 ${title}: ${text}\nBalance: ${economy.formatCoins(balance)}\n${left}`);
+    const bonus = tripled ? '\n💵 Bonus Check: triple pay!' : '';
+    await interaction.reply(`💼 ${title}: ${text}${bonus}\nBalance: ${economy.formatCoins(balance)}\n${left}`);
   },
 };

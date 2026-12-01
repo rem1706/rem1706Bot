@@ -15,7 +15,7 @@ module.exports = {
       return;
     }
     await interaction.reply(
-      `🎁 +${economy.formatCoins(economy.DAILY_AMOUNT)}! You now have ${economy.formatCoins(result.balance)}.`,
+      `🎁 +${economy.formatCoins(result.amount)}! You now have ${economy.formatCoins(result.balance)}.`,
     );
   },
 };

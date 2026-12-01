@@ -1,5 +1,6 @@
 const { SlashCommandBuilder, MessageFlags, InteractionContextType } = require('discord.js');
 const economy = require('../economy');
+const shop = require('../shop');
 
 module.exports = {
   data: new SlashCommandBuilder()
@@ -22,6 +23,8 @@ module.exports = {
       `💼 Job: Lvl ${s.jobLevel} ${economy.JOB_TITLES[s.jobLevel - 1]} (${s.jobXp} XP)`,
       `🎲 Gambling: won ${economy.formatCoins(s.won)}, lost ${economy.formatCoins(s.lost)} (net ${net >= 0 ? '+' : '-'}${economy.formatCoins(Math.abs(net))})`,
       `🚑 Job accidents: ${economy.formatCoins(s.accidents)}`,
+      `⭐ Luck level: ${s.luck}/${shop.LUCK.max}`,
+      ...shop.activeEffects(interaction.guildId, user.id),
     ];
     await interaction.reply({ content: lines.join('\n'), allowedMentions: { parse: [] } });
   },

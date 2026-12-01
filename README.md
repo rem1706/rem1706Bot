@@ -8,6 +8,7 @@ Slash commands, grouped by kind:
 - **Fun**: `/coinflip`, `/8ball`, `/choose`, `/remindme`
 - **Info**: `/userinfo`, `/serverinfo`
 - **Economy**: `/balance`, `/daily`, `/leaderboard`, `/give`, `/job`, `/shame`
+- **Shop**: `/shop`, `/inventory`, `/use`
 - **Gambling**: `/slots`, `/betflip`, `/roulette`, `/blackjack`
 - **Moderation** (each gated behind the matching Discord permission — see
   [Invite it](#2-invite-it-to-your-server)): `/kick`, `/ban`, `/timeout`, `/purge`
@@ -132,6 +133,10 @@ built-in `node:sqlite` (no extra dependency). Override the path with `ECONOMY_DB
 - `/blackjack`: Hit/Stand buttons, dealer stands on 17, blackjack pays 3:2. No click for 60s = automatic stand.
 
 Bets are taken before the game starts, so an in-progress blackjack hand is lost if the bot restarts. Pending `/remindme` reminders are lost on restart too.
+
+### Shop
+
+`/shop view` shows 6 random items per server, changing at midnight Swiss time. `/shop buy` puts an item in your inventory (daily limits apply), and `/use` activates it or pranks a member (max 3 pranks per target per day). Luck Level is permanent (max 5) and applies on purchase. Luck and items never affect gambling.
 
 ## Console commands
 
